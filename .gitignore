@@ -1,47 +1,78 @@
 ######################################################################
-# Build Tools
+# jiance_mall_backend / RuoYi-Vue springboot3 (Maven + Spring Boot 3)
+######################################################################
 
-.gradle
-/build/
-!gradle/wrapper/gradle-wrapper.jar
-
+# ---------- Build output / compiled files ----------
+# target/ 无斜杠模式，可匹配任意层级的 Maven 模块
 target/
+*.class
+*.jar
+*.war
+*.ear
+*.nar
+!gradle/wrapper/gradle-wrapper.jar
 !.mvn/wrapper/maven-wrapper.jar
-
-######################################################################
-# IDE
-
-### STS ###
-.apt_generated
-.classpath
-.factorypath
-.project
-.settings
-.springBeans
-
-### IntelliJ IDEA ###
-.idea
-*.iws
-*.iml
-*.ipr
-
-### JRebel ###
-rebel.xml
-
-### NetBeans ###
-nbproject/private/
+.gradle/
+build/
 build/*
-nbbuild/
-dist/
-nbdist/
-.nb-gradle/
-
-######################################################################
-# Others
-*.log
-*.xml.versionsBackup
-*.swp
-
 !*/build/*.java
 !*/build/*.html
 !*/build/*.xml
+out/
+.flattened-pom.xml
+.mvn/timing.properties
+
+# ---------- IDE / Editor ----------
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/*
+!.vscode/extensions.json
+.project
+.classpath
+.factorypath
+.settings/
+.springBeans
+.apt_generated
+nbproject/private/
+nbbuild/
+nbdist/
+.nb-gradle/
+rebel.xml
+.history/
+*.swp
+*.swo
+*~
+
+# ---------- OS junk ----------
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---------- Logs & runtime ----------
+*.log
+*.log.*
+logs/
+hs_err_pid*
+replay_pid*
+*.pid
+
+# ---------- Local config / secrets (never commit) ----------
+.env
+.env.*
+application-local.yml
+application-local.yaml
+application-local.properties
+**/application-*.local.yml
+*.jks
+*.p12
+*.keystore
+
+# ---------- Temp / backup ----------
+*.tmp
+*.temp
+*.bak
+*.orig
+*.rej
+*.xml.versionsBackup
