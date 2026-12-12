@@ -2,6 +2,8 @@
 
 jiance 管理后台使用 Java 17、Spring Boot 3、MyBatis、MySQL 和 Redis。`jiance-admin` 是 Spring Boot 启动模块，其他 Maven 模块随它加载。
 
+新增业务集中在 [jiance-business](jiance-business)。后端分包、Web 与小程序目录、接口权限和 SQL 维护方式见[开发指南](doc/开发指南.md)。
+
 ## 本地开发
 
 1. 用 IntelliJ IDEA 导入根目录的 `pom.xml`，将项目 SDK 和 Maven Runner 设为 JDK 17。

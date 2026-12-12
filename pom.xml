@@ -163,6 +163,13 @@
                 <version>${jiance.version}</version>
             </dependency>
 
+            <!-- 业务模块 -->
+            <dependency>
+                <groupId>com.jiance</groupId>
+                <artifactId>jiance-business</artifactId>
+                <version>${jiance.version}</version>
+            </dependency>
+
             <!-- 系统模块-->
             <dependency>
                 <groupId>com.jiance</groupId>
@@ -182,6 +189,7 @@
 
     <modules>
         <module>jiance-admin</module>
+        <module>jiance-business</module>
         <module>jiance-framework</module>
         <module>jiance-system</module>
         <module>jiance-quartz</module>

@@ -128,6 +128,14 @@ springdoc:
       display-name: '测试模块'
       paths-to-match: '/**'
       packages-to-scan: com.jiance.web.controller.tool
+    - group: 'business-admin'
+      display-name: '管理端业务'
+      paths-to-match: '/admin/**'
+      packages-to-scan: com.jiance.business
+    - group: 'business-miniapp'
+      display-name: '小程序业务'
+      paths-to-match: '/miniapp/**'
+      packages-to-scan: com.jiance.business
 
 # 防盗链配置
 referer:
