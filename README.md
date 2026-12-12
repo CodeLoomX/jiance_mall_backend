@@ -6,10 +6,16 @@ jiance 管理后台使用 Java 17、Spring Boot 3、MyBatis、MySQL 和 Redis。
 
 1. 用 IntelliJ IDEA 导入根目录的 `pom.xml`，将项目 SDK 和 Maven Runner 设为 JDK 17。
 2. 启动 MySQL 和 Redis。MySQL 连接配置见 [application-druid.yml](jiance-admin/src/main/resources/application-druid.yml)，Redis 默认使用 `localhost:6379`。
-3. 新建开发库时，按顺序导入 [初始化脚本](sql/jiance_20261117.sql)和 [Quartz 表脚本](sql/quartz.sql)。
+3. 按下文的数据库脚本说明准备开发库。
 4. 运行 `com.jiance.JianceApplication`，后端监听 `http://localhost:8080`。
 
-已有开发库可执行 [品牌升级脚本](sql/upgrade_jiance.sql)，更新默认品牌数据和旧 Java 包引用。升级后重新登录以刷新 Redis 中的会话类型。已有上传文件的环境用 `JIANCE_PROFILE` 指向原目录。
+已有上传文件的环境用 `JIANCE_PROFILE` 指向原目录。
+
+## 数据库脚本
+
+- 新建空库时，依次执行 [01_系统初始化.sql](sql/初始化/01_系统初始化.sql) 和 [02_Quartz初始化.sql](sql/初始化/02_Quartz初始化.sql)。初始化脚本包含建表和当前版本的完整默认数据，会重建同名表。
+- 已有库按文件名前缀顺序执行尚未应用的升级脚本。[品牌调整](sql/升级/20261211_01_品牌调整.sql) · [导航调整](sql/升级/20261212_01_导航调整.sql) · [默认部门整理](sql/升级/20261212_02_默认部门整理.sql)。升级后重新登录以刷新菜单和会话。
+- 后续表结构或默认数据有变化时，在 `sql/升级/` 新增独立脚本，并将升级后的结构和默认数据同步到 `sql/初始化/`。
 
 ## 打包与运行
 

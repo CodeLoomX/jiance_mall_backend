@@ -1,11 +1,5 @@
--- 在已有开发库上执行。按旧值匹配默认数据，可重复执行。
+-- 已有库品牌升级。按旧值匹配默认数据，可重复执行。
 START TRANSACTION;
-
-UPDATE sys_menu
-SET menu_name = '项目源码',
-    path = 'https://github.com/CodeLoomX/jiance_mall_web',
-    remark = 'jiance Web 仓库'
-WHERE menu_id = 4 AND menu_name = '若依官网' AND path = 'http://ruoyi.vip';
 
 UPDATE sys_dept SET dept_name = '建策科技'
 WHERE dept_id = 100 AND parent_id = 0 AND dept_name IN ('若依科技', 'jiance');
