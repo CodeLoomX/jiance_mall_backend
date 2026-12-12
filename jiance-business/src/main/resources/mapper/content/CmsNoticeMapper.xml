@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+    PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+    "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.jiance.business.content.mapper.CmsNoticeMapper">
+
+    <resultMap id="CmsNoticeResult" type="com.jiance.business.content.domain.CmsNotice">
+        <id     property="id"          column="id" />
+        <result property="title"       column="title" />
+        <result property="category"    column="category" />
+        <result property="summary"     column="summary" />
+        <result property="content"     column="content" />
+        <result property="isTop"       column="is_top" />
+        <result property="publishTime" column="publish_time" />
+        <result property="expireTime"  column="expire_time" />
+        <result property="status"      column="status" />
+        <result property="delFlag"     column="del_flag" />
+        <result property="createBy"    column="create_by" />
+        <result property="createTime"  column="create_time" />
+        <result property="updateBy"    column="update_by" />
+        <result property="updateTime"  column="update_time" />
+    </resultMap>
+
+    <sql id="selectNoticeColumns">
+        select id, title, category, summary, content, is_top,
+               publish_time, expire_time, status, del_flag,
+               create_by, create_time, update_by, update_time
+        from cms_notice
+    </sql>
+
+    <select id="selectNoticeList" parameterType="com.jiance.business.content.dto.NoticeQueryDTO" resultMap="CmsNoticeResult">
+        <include refid="selectNoticeColumns" />
+        <where>
+            del_flag = '0'
+            <if test="title != null and title != ''">
+                and title like concat('%', #{title}, '%')
+            </if>
+            <if test="category != null and category != ''">
+                and category = #{category}
+            </if>
+            <if test="status != null and status != ''">
+                and status = #{status}
+            </if>
+            <if test="isTop != null">
+                and is_top = #{isTop}
+            </if>
+        </where>
+        order by is_top desc, publish_time desc, id desc
+    </select>
+
+    <select id="selectActiveNotices" resultMap="CmsNoticeResult">
+        <include refid="selectNoticeColumns" />
+        where del_flag = '0'
+          and status = '1'
+          and (publish_time is null or publish_time &lt;= now())
+          and (expire_time is null or expire_time &gt;= now())
+        order by is_top desc, publish_time desc, id desc
+        limit #{limit}
+    </select>
+
+    <select id="selectNoticeById" parameterType="Long" resultMap="CmsNoticeResult">
+        <include refid="selectNoticeColumns" />
+        where id = #{id}
+          and del_flag = '0'
+    </select>
+
+    <select id="selectActiveNoticeById" parameterType="Long" resultMap="CmsNoticeResult">
+        <include refid="selectNoticeColumns" />
+        where id = #{id}
+          and del_flag = '0'
+          and status = '1'
+          and (publish_time is null or publish_time &lt;= now())
+          and (expire_time is null or expire_time &gt;= now())
+    </select>
+
+    <insert id="insertNotice" parameterType="com.jiance.business.content.domain.CmsNotice" useGeneratedKeys="true" keyProperty="id">
+        insert into cms_notice (
+            title, category, summary, content, is_top,
+            publish_time, expire_time, status, del_flag,
+            create_by, create_time
+        ) values (
+            #{title}, #{category}, #{summary}, #{content}, #{isTop},
+            #{publishTime}, #{expireTime}, #{status}, '0',
+            #{createBy}, sysdate()
+        )
+    </insert>
+
+    <update id="updateNotice" parameterType="com.jiance.business.content.domain.CmsNotice">
+        update cms_notice
+        <set>
+            title = #{title},
+            category = #{category},
+            summary = #{summary},
+            content = #{content},
+            is_top = #{isTop},
+            publish_time = #{publishTime},
+            expire_time = #{expireTime},
+            status = #{status},
+            update_by = #{updateBy},
+            update_time = sysdate()
+        </set>
+        where id = #{id}
+          and del_flag = '0'
+    </update>
+
+    <update id="updateNoticeStatus">
+        update cms_notice
+        set status = #{status},
+            <if test="publishTime != null">
+                publish_time = #{publishTime},
+            </if>
+            update_by = #{updateBy},
+            update_time = sysdate()
+        where id = #{id}
+          and del_flag = '0'
+    </update>
+
+    <update id="deleteNoticeByIds">
+        update cms_notice
+        set del_flag = '2',
+            update_by = #{updateBy},
+            update_time = sysdate()
+        where del_flag = '0'
+          and id in
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </update>
+
+</mapper>

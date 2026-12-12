@@ -1,0 +1,82 @@
+package com.jiance.business.content.vo;
+
+import java.io.Serializable;
+import java.util.Date;
+import com.fasterxml.jackson.annotation.JsonFormat;
+
+/**
+ * 小程序公告摘要 VO（用于首页公告栏）
+ */
+public class NoticeSummaryVO implements Serializable
+{
+    private static final long serialVersionUID = 1L;
+
+    private Long id;
+    private String title;
+    private String category;
+    private String summary;
+    private Integer isTop;
+
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    private Date publishTime;
+
+    public Long getId()
+    {
+        return id;
+    }
+
+    public void setId(Long id)
+    {
+        this.id = id;
+    }
+
+    public String getTitle()
+    {
+        return title;
+    }
+
+    public void setTitle(String title)
+    {
+        this.title = title;
+    }
+
+    public String getCategory()
+    {
+        return category;
+    }
+
+    public void setCategory(String category)
+    {
+        this.category = category;
+    }
+
+    public String getSummary()
+    {
+        return summary;
+    }
+
+    public void setSummary(String summary)
+    {
+        this.summary = summary;
+    }
+
+    public Integer getIsTop()
+    {
+        return isTop;
+    }
+
+    public void setIsTop(Integer isTop)
+    {
+        this.isTop = isTop;
+    }
+
+    public Date getPublishTime()
+    {
+        return publishTime;
+    }
+
+    public void setPublishTime(Date publishTime)
+    {
+        this.publishTime = publishTime;
+    }
+}
