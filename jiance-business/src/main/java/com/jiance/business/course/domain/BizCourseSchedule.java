@@ -1,0 +1,170 @@
+package com.jiance.business.course.domain;
+
+import java.time.LocalDate;
+import com.fasterxml.jackson.annotation.JsonFormat;
+import com.jiance.common.core.domain.BaseEntity;
+
+/**
+ * 开班计划表 biz_course_schedule
+ */
+public class BizCourseSchedule extends BaseEntity
+{
+    private static final long serialVersionUID = 1L;
+
+    /** 主键 ID */
+    private Long id;
+
+    /** 关联课程 ID */
+    private Long courseId;
+
+    /** 关联课程名称（非表字段，联表查询展示） */
+    private String courseName;
+
+    /** 关联课程体系分类（非表字段，联表查询展示） */
+    private String courseCategory;
+
+    /** 班期名称（如：近期线下班 / 12月周末精讲班） */
+    private String scheduleName;
+
+    /** 开班日期 */
+    @JsonFormat(pattern = "yyyy-MM-dd")
+    private LocalDate startDate;
+
+    /** 实训室地点 */
+    private String location;
+
+    /** 计划招生限额 */
+    private Integer capacity;
+
+    /** 已报名/已锁定人数 */
+    private Integer enrolledCount;
+
+    /** 招生状态（open / nearly_full / full / closed） */
+    private String enrollStatus;
+
+    /** 乐观锁版本号 */
+    private Integer version;
+
+    /** 逻辑删除标志（0正常 2删除） */
+    private String delFlag;
+
+    public Long getId()
+    {
+        return id;
+    }
+
+    public void setId(Long id)
+    {
+        this.id = id;
+    }
+
+    public Long getCourseId()
+    {
+        return courseId;
+    }
+
+    public void setCourseId(Long courseId)
+    {
+        this.courseId = courseId;
+    }
+
+    public String getCourseName()
+    {
+        return courseName;
+    }
+
+    public void setCourseName(String courseName)
+    {
+        this.courseName = courseName;
+    }
+
+    public String getCourseCategory()
+    {
+        return courseCategory;
+    }
+
+    public void setCourseCategory(String courseCategory)
+    {
+        this.courseCategory = courseCategory;
+    }
+
+    public String getScheduleName()
+    {
+        return scheduleName;
+    }
+
+    public void setScheduleName(String scheduleName)
+    {
+        this.scheduleName = scheduleName;
+    }
+
+    public LocalDate getStartDate()
+    {
+        return startDate;
+    }
+
+    public void setStartDate(LocalDate startDate)
+    {
+        this.startDate = startDate;
+    }
+
+    public String getLocation()
+    {
+        return location;
+    }
+
+    public void setLocation(String location)
+    {
+        this.location = location;
+    }
+
+    public Integer getCapacity()
+    {
+        return capacity;
+    }
+
+    public void setCapacity(Integer capacity)
+    {
+        this.capacity = capacity;
+    }
+
+    public Integer getEnrolledCount()
+    {
+        return enrolledCount;
+    }
+
+    public void setEnrolledCount(Integer enrolledCount)
+    {
+        this.enrolledCount = enrolledCount;
+    }
+
+    public String getEnrollStatus()
+    {
+        return enrollStatus;
+    }
+
+    public void setEnrollStatus(String enrollStatus)
+    {
+        this.enrollStatus = enrollStatus;
+    }
+
+    public Integer getVersion()
+    {
+        return version;
+    }
+
+    public void setVersion(Integer version)
+    {
+        this.version = version;
+    }
+
+    public String getDelFlag()
+    {
+        return delFlag;
+    }
+
+    public void setDelFlag(String delFlag)
+    {
+        this.delFlag = delFlag;
+    }
+}

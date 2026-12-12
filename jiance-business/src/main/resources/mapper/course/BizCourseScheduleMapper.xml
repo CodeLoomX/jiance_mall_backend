@@ -1,0 +1,166 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+    PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+    "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.jiance.business.course.mapper.BizCourseScheduleMapper">
+
+    <resultMap id="BizCourseScheduleResult" type="com.jiance.business.course.domain.BizCourseSchedule">
+        <id     property="id"             column="id" />
+        <result property="courseId"       column="course_id" />
+        <result property="courseName"     column="course_name" />
+        <result property="courseCategory" column="course_category" />
+        <result property="scheduleName"   column="schedule_name" />
+        <result property="startDate"      column="start_date" />
+        <result property="location"       column="location" />
+        <result property="capacity"       column="capacity" />
+        <result property="enrolledCount"  column="enrolled_count" />
+        <result property="enrollStatus"   column="enroll_status" />
+        <result property="version"        column="version" />
+        <result property="delFlag"        column="del_flag" />
+        <result property="createBy"       column="create_by" />
+        <result property="createTime"     column="create_time" />
+        <result property="updateBy"       column="update_by" />
+        <result property="updateTime"     column="update_time" />
+    </resultMap>
+
+    <resultMap id="ScheduleStudentResult" type="com.jiance.business.course.vo.ScheduleStudentVO">
+        <result property="orderNo"      column="order_no" />
+        <result property="studentName"  column="student_name" />
+        <result property="studentPhone" column="student_phone" />
+        <result property="orderStatus"  column="order_status" />
+        <result property="buyerRemark"  column="buyer_remark" />
+        <result property="createTime"   column="create_time" />
+    </resultMap>
+
+    <sql id="selectScheduleColumns">
+        select s.id, s.course_id, c.name as course_name, c.category as course_category,
+               s.schedule_name, s.start_date, s.location, s.capacity, s.enrolled_count,
+               s.enroll_status, s.version, s.del_flag,
+               s.create_by, s.create_time, s.update_by, s.update_time
+        from biz_course_schedule s
+        left join biz_course c on c.id = s.course_id and c.del_flag = '0'
+    </sql>
+
+    <select id="selectScheduleList" parameterType="com.jiance.business.course.dto.ScheduleQueryDTO" resultMap="BizCourseScheduleResult">
+        <include refid="selectScheduleColumns" />
+        where s.del_flag = '0'
+        <if test="courseId != null">
+            and s.course_id = #{courseId}
+        </if>
+        <if test="scheduleName != null and scheduleName != ''">
+            and (s.schedule_name like concat('%', #{scheduleName}, '%') or c.name like concat('%', #{scheduleName}, '%'))
+        </if>
+        <if test="enrollStatus != null and enrollStatus != ''">
+            and s.enroll_status = #{enrollStatus}
+        </if>
+        <if test="location != null and location != ''">
+            and s.location like concat('%', #{location}, '%')
+        </if>
+        order by s.start_date asc, s.id asc
+    </select>
+
+    <select id="selectSchedulesByCourseId" resultMap="BizCourseScheduleResult">
+        <include refid="selectScheduleColumns" />
+        where s.del_flag = '0'
+          and s.course_id = #{courseId}
+          and s.enroll_status != 'closed'
+        order by s.start_date asc, s.id asc
+    </select>
+
+    <select id="selectNearestSchedulesByCourseIds" resultMap="BizCourseScheduleResult">
+        <include refid="selectScheduleColumns" />
+        where s.del_flag = '0'
+          and s.enroll_status in ('open', 'nearly_full')
+          and s.course_id in
+        <foreach collection="courseIds" item="cid" open="(" separator="," close=")">
+            #{cid}
+        </foreach>
+        order by s.start_date asc, s.id asc
+    </select>
+
+    <select id="selectScheduleById" resultMap="BizCourseScheduleResult">
+        <include refid="selectScheduleColumns" />
+        where s.id = #{id} and s.del_flag = '0'
+    </select>
+
+    <insert id="insertSchedule" parameterType="com.jiance.business.course.domain.BizCourseSchedule" useGeneratedKeys="true" keyProperty="id">
+        insert into biz_course_schedule (
+            course_id, schedule_name, start_date, location, capacity, enrolled_count,
+            enroll_status, version, del_flag, create_by, create_time, update_by, update_time
+        ) values (
+            #{courseId}, #{scheduleName}, #{startDate}, #{location}, #{capacity}, #{enrolledCount},
+            #{enrollStatus}, 0, '0', #{createBy}, sysdate(), #{updateBy}, sysdate()
+        )
+    </insert>
+
+    <update id="updateSchedule" parameterType="com.jiance.business.course.domain.BizCourseSchedule">
+        update biz_course_schedule
+        set course_id = #{courseId},
+            schedule_name = #{scheduleName},
+            start_date = #{startDate},
+            location = #{location},
+            capacity = #{capacity},
+            enrolled_count = #{enrolledCount},
+            enroll_status = #{enrollStatus},
+            version = version + 1,
+            update_by = #{updateBy},
+            update_time = sysdate()
+        where id = #{id} and del_flag = '0'
+    </update>
+
+    <update id="logicDeleteScheduleByIds">
+        update biz_course_schedule
+        set del_flag = '2',
+            update_by = #{updateBy},
+            update_time = sysdate()
+        where del_flag = '0'
+          and id in
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </update>
+
+    <select id="countActiveSchedulesByCourseIds" resultType="int">
+        select count(1)
+        from biz_course_schedule
+        where del_flag = '0'
+          and course_id in
+        <foreach collection="courseIds" item="cid" open="(" separator="," close=")">
+            #{cid}
+        </foreach>
+    </select>
+
+    <update id="incrementEnrolledWithLock">
+        update biz_course_schedule
+        set enrolled_count = enrolled_count + 1,
+            enroll_status = #{nextStatus},
+            version = version + 1,
+            update_time = sysdate()
+        where id = #{id}
+          and del_flag = '0'
+          and enrolled_count &lt; capacity
+          and enroll_status in ('open', 'nearly_full')
+          and version = #{version}
+    </update>
+
+    <update id="decrementEnrolled">
+        update biz_course_schedule
+        set enrolled_count = greatest(enrolled_count - 1, 0),
+            enroll_status = #{nextStatus},
+            version = version + 1,
+            update_time = sysdate()
+        where id = #{id}
+          and del_flag = '0'
+    </update>
+
+    <select id="selectScheduleStudents" resultMap="ScheduleStudentResult">
+        select order_no, student_name, student_phone, order_status, buyer_remark, create_time
+        from trade_order
+        where del_flag = '0'
+          and schedule_id = #{scheduleId}
+          and pay_status = 'paid'
+          and order_status in ('pending_confirm', 'scheduled', 'completed')
+        order by create_time desc
+    </select>
+
+</mapper>

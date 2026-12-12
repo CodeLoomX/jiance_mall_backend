@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+    PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+    "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.jiance.business.course.mapper.BizCourseMapper">
+
+    <resultMap id="BizCourseResult" type="com.jiance.business.course.domain.BizCourse">
+        <id     property="id"              column="id" />
+        <result property="name"            column="name" />
+        <result property="shortTitle"      column="short_title" />
+        <result property="category"        column="category" />
+        <result property="priceFen"        column="price_fen" />
+        <result property="hoursDesc"       column="hours_desc" />
+        <result property="audience"        column="audience" />
+        <result property="deliveryDesc"    column="delivery_desc" />
+        <result property="coverUrl"        column="cover_url" />
+        <result property="intro"           column="intro" />
+        <result property="isHomeRecommend" column="is_home_recommend" />
+        <result property="sortOrder"       column="sort_order" />
+        <result property="status"          column="status" />
+        <result property="delFlag"         column="del_flag" />
+        <result property="createBy"        column="create_by" />
+        <result property="createTime"      column="create_time" />
+        <result property="updateBy"        column="update_by" />
+        <result property="updateTime"      column="update_time" />
+    </resultMap>
+
+    <sql id="selectCourseColumns">
+        select id, name, short_title, category, price_fen, hours_desc, audience, delivery_desc,
+               cover_url, intro, is_home_recommend, sort_order, status, del_flag,
+               create_by, create_time, update_by, update_time
+        from biz_course
+    </sql>
+
+    <select id="selectCourseList" parameterType="com.jiance.business.course.dto.CourseQueryDTO" resultMap="BizCourseResult">
+        <include refid="selectCourseColumns" />
+        where del_flag = '0'
+        <if test="name != null and name != ''">
+            and (name like concat('%', #{name}, '%') or short_title like concat('%', #{name}, '%'))
+        </if>
+        <if test="category != null and category != ''">
+            and category = #{category}
+        </if>
+        <if test="status != null and status != ''">
+            and status = #{status}
+        </if>
+        <if test="isHomeRecommend != null">
+            and is_home_recommend = #{isHomeRecommend}
+        </if>
+        order by sort_order asc, id asc
+    </select>
+
+    <select id="selectPublishedCourseList" resultMap="BizCourseResult">
+        <include refid="selectCourseColumns" />
+        where del_flag = '0'
+          and status = '1'
+        <if test="category != null and category != ''">
+            and category = #{category}
+        </if>
+        <if test="keyword != null and keyword != ''">
+            and (
+                name like concat('%', #{keyword}, '%')
+                or short_title like concat('%', #{keyword}, '%')
+                or audience like concat('%', #{keyword}, '%')
+            )
+        </if>
+        order by sort_order asc, id asc
+    </select>
+
+    <select id="selectCourseById" resultMap="BizCourseResult">
+        <include refid="selectCourseColumns" />
+        where id = #{id} and del_flag = '0'
+    </select>
+
+    <select id="selectPublishedCourseById" resultMap="BizCourseResult">
+        <include refid="selectCourseColumns" />
+        where id = #{id} and del_flag = '0' and status = '1'
+    </select>
+
+    <insert id="insertCourse" parameterType="com.jiance.business.course.domain.BizCourse" useGeneratedKeys="true" keyProperty="id">
+        insert into biz_course (
+            name, short_title, category, price_fen, hours_desc, audience, delivery_desc,
+            cover_url, intro, is_home_recommend, sort_order, status, del_flag,
+            create_by, create_time, update_by, update_time
+        ) values (
+            #{name}, #{shortTitle}, #{category}, #{priceFen}, #{hoursDesc}, #{audience}, #{deliveryDesc},
+            #{coverUrl}, #{intro}, #{isHomeRecommend}, #{sortOrder}, #{status}, '0',
+            #{createBy}, sysdate(), #{updateBy}, sysdate()
+        )
+    </insert>
+
+    <update id="updateCourse" parameterType="com.jiance.business.course.domain.BizCourse">
+        update biz_course
+        set name = #{name},
+            short_title = #{shortTitle},
+            category = #{category},
+            price_fen = #{priceFen},
+            hours_desc = #{hoursDesc},
+            audience = #{audience},
+            delivery_desc = #{deliveryDesc},
+            cover_url = #{coverUrl},
+            intro = #{intro},
+            is_home_recommend = #{isHomeRecommend},
+            sort_order = #{sortOrder},
+            status = #{status},
+            update_by = #{updateBy},
+            update_time = sysdate()
+        where id = #{id} and del_flag = '0'
+    </update>
+
+    <update id="updateCourseStatus">
+        update biz_course
+        set status = #{status},
+            update_by = #{updateBy},
+            update_time = sysdate()
+        where id = #{id} and del_flag = '0'
+    </update>
+
+    <update id="logicDeleteCourseByIds">
+        update biz_course
+        set del_flag = '2',
+            update_by = #{updateBy},
+            update_time = sysdate()
+        where del_flag = '0'
+          and id in
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </update>
+
+</mapper>
