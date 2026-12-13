@@ -11,6 +11,10 @@
         <result property="courseCategory" column="course_category" />
         <result property="scheduleName"   column="schedule_name" />
         <result property="startDate"      column="start_date" />
+        <result property="startTime" column="start_time"/>
+        <result property="deadline" column="deadline"/>
+        <result property="enrollmentOpen" column="enrollment_open"/>
+        <result property="unavailableReason" column="reason"/>
         <result property="location"       column="location" />
         <result property="capacity"       column="capacity" />
         <result property="enrolledCount"  column="enrolled_count" />
@@ -32,13 +36,31 @@
         <result property="createTime"   column="create_time" />
     </resultMap>
 
+    <!-- 数据库统一使用北京时间。仅有日期的存量班期展示日期，待教务补录后才可占位。 -->
+    <sql id="nowBj">timestampadd(hour,8,utc_timestamp())</sql>
+    <sql id="reason">
+        case when c.id is null or c.status!='1' or k.code is null then '课程已下架'
+             when s.start_date &lt; date(<include refid="com.jiance.business.course.mapper.BizCourseScheduleMapper.nowBj"/>)
+                  or timestamp(s.start_date,s.start_time) &lt;= <include refid="com.jiance.business.course.mapper.BizCourseScheduleMapper.nowBj"/> then '已开班'
+             when s.enrollment_open=0 or s.deadline &lt;= <include refid="com.jiance.business.course.mapper.BizCourseScheduleMapper.nowBj"/> then '已截止'
+             when s.start_time is null then '开班时刻待确认'
+             when s.enrolled_count >= s.capacity then '已满班'
+             else null end
+    </sql>
+    <sql id="status">
+        case (<include refid="com.jiance.business.course.mapper.BizCourseScheduleMapper.reason"/>) when '已满班' then 'full'
+             else case when (<include refid="com.jiance.business.course.mapper.BizCourseScheduleMapper.reason"/>) is not null then 'closed'
+                       when s.capacity-s.enrolled_count &lt;= 3 then 'nearly_full' else 'open' end end
+    </sql>
     <sql id="selectScheduleColumns">
         select s.id, s.course_id, c.name as course_name, c.category as course_category,
                s.schedule_name, s.start_date, s.location, s.capacity, s.enrolled_count,
-               s.enroll_status, s.version, s.del_flag,
+               s.start_time,s.deadline,s.enrollment_open,
+               <include refid="reason"/> reason, <include refid="status"/> enroll_status, s.version, s.del_flag,
                s.create_by, s.create_time, s.update_by, s.update_time
         from biz_course_schedule s
         left join biz_course c on c.id = s.course_id and c.del_flag = '0'
+        left join biz_course_category k on k.code=c.category and k.status='1' and k.del_flag='0'
     </sql>
 
     <select id="selectScheduleList" parameterType="com.jiance.business.course.dto.ScheduleQueryDTO" resultMap="BizCourseScheduleResult">
@@ -51,12 +73,21 @@
             and (s.schedule_name like concat('%', #{scheduleName}, '%') or c.name like concat('%', #{scheduleName}, '%'))
         </if>
         <if test="enrollStatus != null and enrollStatus != ''">
-            and s.enroll_status = #{enrollStatus}
+            <choose>
+                <when test="enrollStatus == 'closed'">and (<include refid="reason"/>) = '已截止'</when>
+                <when test="enrollStatus == 'unconfirmed'">and (<include refid="reason"/>) = '开班时刻待确认'</when>
+                <when test="enrollStatus == 'started'">and (<include refid="reason"/>) = '已开班'</when>
+                <when test="enrollStatus == 'offline'">and (<include refid="reason"/>) = '课程已下架'</when>
+                <otherwise>and (<include refid="status"/>) = #{enrollStatus}</otherwise>
+            </choose>
+        </if>
+        <if test="month != null and month != ''">
+            and date_format(s.start_date,'%Y-%m')=#{month}
         </if>
         <if test="location != null and location != ''">
             and s.location like concat('%', #{location}, '%')
         </if>
-        order by s.start_date asc, s.id asc
+        order by s.start_date asc, s.start_time, s.id asc
     </select>
 
     <select id="selectScheduleById" resultMap="BizCourseScheduleResult">
@@ -66,10 +97,10 @@
 
     <insert id="insertSchedule" parameterType="com.jiance.business.course.domain.BizCourseSchedule" useGeneratedKeys="true" keyProperty="id">
         insert into biz_course_schedule (
-            course_id, schedule_name, start_date, location, capacity, enrolled_count,
+            course_id, schedule_name, start_date, start_time, deadline, enrollment_open, location, capacity, enrolled_count,
             enroll_status, version, del_flag, create_by, create_time, update_by, update_time
         ) values (
-            #{courseId}, #{scheduleName}, #{startDate}, #{location}, #{capacity}, #{enrolledCount},
+            #{courseId}, #{scheduleName}, #{startDate}, #{startTime}, #{deadline}, #{enrollmentOpen}, #{location}, #{capacity}, 0,
             #{enrollStatus}, 0, '0', #{createBy}, sysdate(), #{updateBy}, sysdate()
         )
     </insert>
@@ -81,12 +112,12 @@
             start_date = #{startDate},
             location = #{location},
             capacity = #{capacity},
-            enrolled_count = #{enrolledCount},
+            start_time=#{startTime}, deadline=#{deadline}, enrollment_open=#{enrollmentOpen},
             enroll_status = #{enrollStatus},
             version = version + 1,
             update_by = #{updateBy},
             update_time = sysdate()
-        where id = #{id} and del_flag = '0'
+        where id = #{id} and del_flag = '0' and version=#{version} and enrolled_count &lt;= #{capacity}
     </update>
 
     <update id="logicDeleteScheduleByIds">
@@ -94,7 +125,7 @@
         set del_flag = '2',
             update_by = #{updateBy},
             update_time = sysdate()
-        where del_flag = '0'
+        where del_flag = '0' and enrolled_count=0
           and id in
         <foreach collection="ids" item="id" open="(" separator="," close=")">
             #{id}
@@ -111,31 +142,46 @@
         </foreach>
     </select>
 
+    <select id="lockSchedule" resultMap="BizCourseScheduleResult">
+        <include refid="selectScheduleColumns"/>
+        where s.id=#{id} and s.del_flag='0' for update
+    </select>
+    <select id="hasOrders" resultType="boolean">
+        select exists(select 1 from trade_order where schedule_id=#{id})
+    </select>
+    <select id="conflicts" resultType="string">
+        select concat(schedule_name,' ',coalesce(time_format(start_time,'%H:%i'),'时刻待定'))
+        from biz_course_schedule where del_flag='0' and start_date=#{date} and location=#{location}
+        <if test="id != null">and id != #{id}</if>
+    </select>
+    <insert id="saveHistory">
+        insert into biz_schedule_history(schedule_id,version,arrangement,changed_by)
+        select id,version,json_object('courseId',course_id,'name',schedule_name,'startDate',start_date,
+            'startTime',start_time,'deadline',deadline,'location',location,'capacity',capacity,
+            'enrollmentOpen',enrollment_open),#{operator} from biz_course_schedule where id=#{id}
+    </insert>
     <update id="incrementEnrolledWithLock">
-        update biz_course_schedule
-        set enrolled_count = enrolled_count + 1,
-            enroll_status = #{nextStatus},
-            version = version + 1,
-            update_time = sysdate()
-        where id = #{id}
-          and del_flag = '0'
-          and enrolled_count &lt; capacity
-          and enroll_status in ('open', 'nearly_full')
-          and version = #{version}
+        update biz_course_schedule s
+        join biz_course c on c.id=s.course_id and c.del_flag='0'
+        join biz_course_category k on k.code=c.category and k.status='1' and k.del_flag='0'
+        set s.enroll_status=case when s.capacity-s.enrolled_count=1 then 'full'
+                            when s.capacity-s.enrolled_count &lt;=4 then 'nearly_full' else 'open' end,
+            s.enrolled_count=s.enrolled_count+1,s.version=s.version+1,s.update_time=sysdate()
+        where s.id=#{id} and s.del_flag='0' and s.course_id=#{courseId}
+          and (<include refid="reason"/>) is null and s.version=#{version}
     </update>
-
     <update id="decrementEnrolled">
         update biz_course_schedule
-        set enrolled_count = greatest(enrolled_count - 1, 0),
-            enroll_status = #{nextStatus},
-            version = version + 1,
-            update_time = sysdate()
-        where id = #{id}
-          and del_flag = '0'
+        set enroll_status=case when enrollment_open=0 or deadline &lt;= <include refid="nowBj"/>
+                                 or timestamp(start_date,start_time) &lt;= <include refid="nowBj"/> then 'closed'
+                               when capacity-enrolled_count &lt;=2 then 'nearly_full' else 'open' end,
+            enrolled_count=enrolled_count-1,version=version+1,update_time=sysdate()
+        where id=#{id} and del_flag='0' and enrolled_count>0
     </update>
 
     <select id="selectScheduleStudents" resultMap="ScheduleStudentResult">
-        select order_no, student_name, student_phone, order_status, buyer_remark, create_time
+        select order_no, student_name,
+               case when length(student_phone)>=11 then concat(left(student_phone,3),'****',right(student_phone,4)) else '****' end student_phone, order_status, buyer_remark, create_time
         from trade_order
         where del_flag = '0'
           and schedule_id = #{scheduleId}

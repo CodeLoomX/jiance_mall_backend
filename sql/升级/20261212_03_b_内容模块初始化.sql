@@ -1,4 +1,4 @@
--- 已有库升级脚本（可重复执行）：新增内容展示模块表结构、默认数据与菜单权限（B 模块分段 2500 ~ 2525）
+-- 已有库升级脚本（可重复执行）：新增内容展示模块表结构与菜单权限（B 模块分段 2500 ~ 2525）
 SET NAMES utf8mb4;
 
 CREATE TABLE IF NOT EXISTS cms_banner (
@@ -57,71 +57,7 @@ CREATE TABLE IF NOT EXISTS cms_notice (
 
 START TRANSACTION;
 
--- 仅当对应记录不存在时写入默认轮播与公告，避免覆盖已有运营数据
-INSERT INTO cms_banner (id, title, subtitle, badge_text, image_url, theme_style, jump_type, jump_target, sort_order, status, del_flag, create_by, create_time)
-SELECT 1, '建策科技 · 企业简介', '专注 ICT 认证培训与企业云产品服务', '新三板挂牌 · 830868', '/profile/banner/company.jpg', 'blue', 'company_intro', '', 1, '1', '0', 'admin', SYSDATE()
-WHERE NOT EXISTS (SELECT 1 FROM cms_banner WHERE id = 1);
-
-INSERT INTO cms_banner (id, title, subtitle, badge_text, image_url, theme_style, jump_type, jump_target, sort_order, status, del_flag, create_by, create_time)
-SELECT 2, '南京工匠学院介绍', '工业和工程数字技能赋能 · 精品视频课程', '市总工会授牌 · 省级重点扶持', '/profile/banner/academy.jpg', 'red', 'craftsman_intro', '', 2, '1', '0', 'admin', SYSDATE()
-WHERE NOT EXISTS (SELECT 1 FROM cms_banner WHERE id = 2);
-
-INSERT INTO cms_banner (id, title, subtitle, badge_text, image_url, theme_style, jump_type, jump_target, sort_order, status, del_flag, create_by, create_time)
-SELECT 3, 'H3C / 红帽认证线下实训班', '近期排期明确 · 全真机实验环境', '官方授权 · 线下真机', '/profile/banner/course.jpg', 'indigo', 'course_tab', '', 3, '1', '0', 'admin', SYSDATE()
-WHERE NOT EXISTS (SELECT 1 FROM cms_banner WHERE id = 3);
-
-INSERT INTO cms_banner (id, title, subtitle, badge_text, image_url, theme_style, jump_type, jump_target, sort_order, status, del_flag, create_by, create_time)
-SELECT 4, '移动云电脑 · Token算力直供', '企业采购专享 · 一键在线询价', '政企直供 · 在线询价', '/profile/banner/product.jpg', 'teal', 'product_tab', '', 4, '1', '0', 'admin', SYSDATE()
-WHERE NOT EXISTS (SELECT 1 FROM cms_banner WHERE id = 4);
-
-INSERT IGNORE INTO cms_intro_config (id, config_key, title, content_json, del_flag, create_by, create_time)
-VALUES
-(1, 'company_profile', '建策科技',
- JSON_OBJECT(
-     'stockCode', '830868',
-     'website', 'www.jiancenj.com',
-     'hotline', '025-86208368',
-     'wechat', 'jiance_edu01',
-     'qrcodeUrl', '',
-     'address', '南京市雨花台区软件大道180号建策实训中心',
-     'workHours', '周一至周日 09:00 - 18:30',
-     'summary', '专注 H3C、红帽认证线下培训，提供移动云电脑、Token 及 IT 产品服务。',
-     'tags', JSON_ARRAY('新三板挂牌 · 830868', 'H3C授权培训中心', '红帽认证培训伙伴', '南京工匠学院共建单位')
- ),
- '0', 'admin', SYSDATE()),
-(2, 'craftsman_academy', '南京工匠学院',
- JSON_OBJECT(
-     'awardTitle', '南京市总工会授牌资质',
-     'supportLevel', '江苏省重点扶持名额',
-     'plannedCourseCount', 20,
-     'storageQuotaGb', 20,
-     'advantages', JSON_ARRAY('官方认证授牌基地，面向南京市工会职工技能提升', '入选江苏省重点扶持计划，持续开展高质量发展数字化实训', '支持站内高清视频点播，并兼容小鹅通与百度网盘课件直达', '依托建策科技真机实验室，支撑工会与企业定制化现场实训'),
-     'directions', JSON_ARRAY('网络运维', 'Linux 系统', '云与 AI 赋能', '安全与实操'),
-     'overview', '南京工匠学院由南京市总工会授牌认定，2026 年入选江苏省重点扶持名额。依托建策科技实训基地与师资体系，面向全市工会职工开展网络运维、Linux 系统、云计算与 AI 应用实战赋能。'
- ),
- '0', 'admin', SYSDATE());
-
-INSERT INTO cms_notice (id, title, category, summary, content, is_top, publish_time, expire_time, status, del_flag, create_by, create_time)
-SELECT 1, '12 月 H3CNE / 红帽 RHCE 线下真机实训班火热招生中', 'class_open',
-       '本期线下班配备全真机实验环境，支持小程序在线支付直接锁定席位，开班前由教务统一安排入群。',
-       '各位学员：12 月 H3CNE / 红帽 RHCE 线下真机实训班现已全面开放报名。本期班期配备建策科技软件大道实训中心全真机实验环境，由原厂认证讲师全程面授带教，支持小程序在线选班期与微信支付锁定席位，开班前教务老师将第一时间联系确认排班并拉群通知。',
-       1, SYSDATE(), '2026-12-31 23:59:59', '1', '0', 'admin', SYSDATE()
-WHERE NOT EXISTS (SELECT 1 FROM cms_notice WHERE id = 1);
-
-INSERT INTO cms_notice (id, title, category, summary, content, is_top, publish_time, expire_time, status, del_flag, create_by, create_time)
-SELECT 2, '南京工匠学院首批 6 门职工数字化赋能示范精品课正式上线', 'academy_news',
-       '覆盖园区网故障排错、Linux 自动化运维、AI 办公提效与等保安全加固，支持小程序高清点播与外链学习。',
-       '南京工匠学院首批 6 门面向全市工会职工的数字化赋能示范精品课程已正式上线，内容覆盖企业园区网故障排查与核心路由实战、Linux 生产环境日常巡检与自动化运维、AI 办公提效及内网安全加固等紧缺方向，欢迎前往「工匠学院」板块免费学习。',
-       0, SYSDATE(), '2027-03-31 23:59:59', '1', '0', 'admin', SYSDATE()
-WHERE NOT EXISTS (SELECT 1 FROM cms_notice WHERE id = 2);
-
-INSERT INTO cms_notice (id, title, category, summary, content, is_top, publish_time, expire_time, status, del_flag, create_by, create_time)
-SELECT 3, '政企客户批量采购移动云电脑与 AI Token 资源包享年度折扣', 'platform',
-       '支持对公结算、正规专票及 1 对 1 技术顾问方案核价，点击产品商城即可在线提交询价单。',
-       '为助力政企客户降本增效，即日起批量采购移动云电脑政企版/进阶版及 AI Token 算力资源包均可享受年度阶梯折扣，支持对公结算与正规增值税专票，并由专属销售顾问提供 1 对 1 选型核价服务。',
-       0, SYSDATE(), '2027-01-31 23:59:59', '1', '0', 'admin', SYSDATE()
-WHERE NOT EXISTS (SELECT 1 FROM cms_notice WHERE id = 3);
-
+-- 正式升级不插入示例记录。空白演示库完成全部升级后可单独执行 sql/演示/一期示例.sql。
 -- 幂等写入内容展示菜单及按钮权限（B 模块分段 2500 ~ 2525）
 INSERT IGNORE INTO sys_menu VALUES (2500, '内容展示', 0, 3, 'content', NULL, '', '', 1, 0, 'M', '0', '0', '', 'documentation', 'admin', SYSDATE(), '', NULL, '小程序内容展示管理目录');
 INSERT IGNORE INTO sys_menu VALUES (2501, '滚动栏管理', 2500, 1, 'banner', 'content/banner', '', '', 1, 0, 'C', '0', '0', 'business:content:banner:list', 'slider', 'admin', SYSDATE(), '', NULL, '首页滚动栏轮播管理');

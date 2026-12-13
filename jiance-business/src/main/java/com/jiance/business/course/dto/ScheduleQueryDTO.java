@@ -11,7 +11,7 @@ public class ScheduleQueryDTO
     /** 班期名称（模糊查询） */
     private String scheduleName;
 
-    /** 招生状态（open / nearly_full / full / closed） */
+    /** 筛选项。closed 仅指已截止，unconfirmed、started、offline 分别筛选待补时刻、已开班和课程下架。 */
     private String enrollStatus;
 
     /** 实训室地点（模糊查询） */
@@ -56,4 +56,9 @@ public class ScheduleQueryDTO
     {
         this.location = location;
     }
+
+    private String month;
+    public String getMonth() { return month; }
+    public void setMonth(String month) { this.month = month; }
+
 }

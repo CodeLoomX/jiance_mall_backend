@@ -54,7 +54,7 @@ public class CourseScheduleController extends BaseController
     }
 
     /** 查看某班期已报名学员名单 */
-    @PreAuthorize("@ss.hasPermi('business:course:schedule:query')")
+    @PreAuthorize("@ss.hasPermi('business:course:schedule:students')")
     @GetMapping("/{id}/students")
     public AjaxResult listStudents(@PathVariable Long id)
     {
@@ -87,4 +87,13 @@ public class CourseScheduleController extends BaseController
     {
         return toAjax(scheduleService.deleteSchedules(ids, getUsername()));
     }
+
+    @PreAuthorize("@ss.hasAnyPermi('business:course:schedule:add,business:course:schedule:edit')")
+    @GetMapping("/conflicts")
+    public AjaxResult conflicts(Long id, java.time.LocalDate date, String location)
+    {
+        if (date == null || location == null || location.isBlank()) return success(java.util.List.of());
+        return success(scheduleService.conflicts(id, date, location));
+    }
+
 }

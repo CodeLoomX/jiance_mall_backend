@@ -35,9 +35,9 @@ public class MiniContentController extends BaseController
 
     /** 首页聚合初始化（轮播、有效公告、热门课程、首页推荐商品，Redis 缓存 60s） */
     @GetMapping("/home/init")
-    public AjaxResult homeInit()
+    public AjaxResult homeInit(@RequestParam(defaultValue = "false") boolean refresh)
     {
-        return success(homeService.getHomeInit());
+        return success(homeService.getHomeInit(refresh));
     }
 
     /** 全局关键字搜索（认证课程、商城商品、工匠视频） */
@@ -60,4 +60,16 @@ public class MiniContentController extends BaseController
     {
         return success(noticeService.getActiveNoticeDetail(id));
     }
+
+    @Anonymous
+    @GetMapping("/notice/list")
+    public com.jiance.common.core.page.TableDataInfo notices()
+    {
+        startPage();
+        var page = noticeService.activePage();
+        var result = getDataTable(page);
+        result.setRows(com.jiance.business.content.converter.ContentConverter.toNoticeSummaryVOList(page));
+        return result;
+    }
+
 }

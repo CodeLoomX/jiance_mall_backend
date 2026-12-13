@@ -30,7 +30,7 @@ public class BizCourse extends BaseEntity
     /** 适合人群 */
     private String audience;
 
-    /** 授课方式（如：线下实训 · 近期开班） */
+    /** 班型补充说明 */
     private String deliveryDesc;
 
     /** 课程封面图 URL */
@@ -190,4 +190,29 @@ public class BizCourse extends BaseEntity
     {
         this.delFlag = delFlag;
     }
+
+    private Integer totalHours;
+    public Integer getTotalHours() { return totalHours; }
+    public void setTotalHours(Integer totalHours) { this.totalHours = totalHours; }
+
+    private Integer trainingDays;
+    public Integer getTrainingDays() { return trainingDays; }
+    public void setTrainingDays(Integer trainingDays) { this.trainingDays = trainingDays; }
+
+    private String teachingMode;
+    public String getTeachingMode() { return teachingMode; }
+    public void setTeachingMode(String teachingMode) { this.teachingMode = teachingMode; }
+
+    private String classType;
+    public String getClassType() { return classType; }
+    public void setClassType(String classType) { this.classType = classType; }
+
+    private String categoryName;
+    public String getCategoryName() { return categoryName; }
+    public void setCategoryName(String categoryName) { this.categoryName = categoryName; }
+
+    private String categoryIcon;
+    public String getCategoryIcon() { return categoryIcon; }
+    public void setCategoryIcon(String categoryIcon) { this.categoryIcon = categoryIcon; }
+
 }

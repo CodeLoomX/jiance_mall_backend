@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+    PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+    "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.jiance.business.course.mapper.CategoryMapper">
+    <resultMap id="category" type="com.jiance.business.course.vo.CategoryVO">
+        <constructor>
+            <idArg name="code" column="code" javaType="String"/>
+            <arg name="name" column="name" javaType="String"/>
+            <arg name="iconUrl" column="icon_url" javaType="String"/>
+            <arg name="sortOrder" column="sort_order" javaType="Integer"/>
+            <arg name="status" column="status" javaType="String"/>
+            <arg name="shortcut" column="shortcut" javaType="Integer"/>
+            <arg name="courseCount" column="course_count" javaType="Long"/>
+        </constructor>
+    </resultMap>
+    <select id="list" resultMap="category">
+        select k.code,k.name,k.icon_url,k.sort_order,k.status,k.shortcut,
+            (select count(*) from biz_course c where c.del_flag='0' and c.category=k.code
+             <if test="enabled">and c.status='1'</if>) as course_count
+        from biz_course_category k where k.del_flag='0'
+        <if test="enabled">and k.status='1'</if>
+        order by k.sort_order,k.code
+    </select>
+    <select id="lockStatus" resultType="string">
+        select status from biz_course_category where code=#{code} and del_flag='0' for update
+    </select>
+    <select id="referencesTo" resultType="string">
+        select concat('课程 #',id,' ',name) from biz_course where category=#{code} and del_flag='0'
+        <if test="!all">and status='1'</if>
+        union all
+        select concat('轮播 #',id,' ',title) from cms_banner where del_flag='0' and status='1'
+          and ((jump_type='course_category' and jump_target=#{code})
+            or (jump_type='custom' and trim(leading '/' from jump_target)=concat('pages/course/index?category=',#{code})))
+        <if test="all">
+            union all select concat('首页快捷位 ',shortcut) from biz_course_category
+            where code=#{code} and shortcut is not null
+        </if>
+    </select>
+    <insert id="insert">
+        insert into biz_course_category(code,name,icon_url,sort_order,status,shortcut)
+        values (#{code},trim(#{item.name}),coalesce(#{item.iconUrl},''),coalesce(#{item.sortOrder},999999),#{item.status},#{item.shortcut})
+    </insert>
+    <update id="update">
+        update biz_course_category set name=trim(#{item.name}),icon_url=coalesce(#{item.iconUrl},''),
+            <if test="item.sortOrder != null">sort_order=#{item.sortOrder},</if>
+            status=#{item.status},shortcut=#{item.shortcut}
+        where code=#{code} and del_flag='0'
+    </update>
+    <update id="remove">
+        update biz_course_category set del_flag='2',status='0' where code=#{code} and del_flag='0'
+    </update>
+    <select id="lockAllCodesOrdered" resultType="string">
+        select code from biz_course_category where del_flag='0' order by sort_order asc, code asc for update
+    </select>
+    <update id="updateSortOrder">
+        update biz_course_category set sort_order=#{sortOrder} where code=#{code} and del_flag='0'
+    </update>
+</mapper>

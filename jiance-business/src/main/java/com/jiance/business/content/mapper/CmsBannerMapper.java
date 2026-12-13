@@ -30,4 +30,10 @@ public interface CmsBannerMapper
 
     /** 逻辑删除轮播（批量） */
     int deleteBannerByIds(@Param("ids") Long[] ids, @Param("updateBy") String updateBy);
+
+    java.util.Map<String, Object> stats();
+    List<java.util.Map<String, String>> targets();
+    List<Long> lockAllBannerIdsOrdered();
+    int updateBannerSortOrder(@Param("id") Long id, @Param("sortOrder") int sortOrder, @Param("updateBy") String updateBy);
+
 }

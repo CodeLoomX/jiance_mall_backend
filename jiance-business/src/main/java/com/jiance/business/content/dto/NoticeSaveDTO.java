@@ -35,11 +35,11 @@ public class NoticeSaveDTO
     private Integer isTop;
 
     /** 发布时间 */
-    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss", timezone = "Asia/Shanghai")
     private Date publishTime;
 
     /** 有效期截止时间（为空长期有效） */
-    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss", timezone = "Asia/Shanghai")
     private Date expireTime;
 
     /** 状态（0草稿/已撤回 1已发布） */
@@ -134,4 +134,9 @@ public class NoticeSaveDTO
     {
         this.status = status;
     }
+
+    private String publishMode;
+    public String getPublishMode() { return publishMode; }
+    public void setPublishMode(String publishMode) { this.publishMode = publishMode; }
+
 }

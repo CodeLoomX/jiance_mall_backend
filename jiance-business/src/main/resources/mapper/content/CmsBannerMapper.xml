@@ -111,4 +111,26 @@
         </foreach>
     </update>
 
+    <select id="stats" resultType="map">
+        select count(*) total from cms_banner where del_flag='0'
+    </select>
+    <select id="targets" resultType="map">
+        select if(config_key='company_profile','company_intro','craftsman_intro') kind,'' target,title label
+          from cms_intro_config where del_flag='0' and title!='' and config_key in ('company_profile','craftsman_academy')
+        union all select 'course_tab','','全部认证课程'
+        union all select 'product_tab','','产品商城频道'
+        union all select 'course_category',code,name from biz_course_category where status='1' and del_flag='0'
+        union all select 'course_detail',cast(c.id as char character set utf8mb4) collate utf8mb4_general_ci,concat(k.name,' · ',c.name)
+          from biz_course c join biz_course_category k on c.category=k.code
+          where c.status='1' and c.del_flag='0' and k.status='1' and k.del_flag='0'
+        union all select 'notice_detail',cast(n.id as char character set utf8mb4) collate utf8mb4_general_ci,n.title from cms_notice n
+          where n.del_flag='0' and (<include refid="com.jiance.business.content.mapper.CmsNoticeMapper.phase"/>)='active'
+    </select>
+    <select id="lockAllBannerIdsOrdered" resultType="long">
+        select id from cms_banner where del_flag='0' order by sort_order asc, id asc for update
+    </select>
+    <update id="updateBannerSortOrder">
+        update cms_banner set sort_order=#{sortOrder}, update_by=#{updateBy}, update_time=sysdate()
+        where id=#{id} and del_flag='0'
+    </update>
 </mapper>

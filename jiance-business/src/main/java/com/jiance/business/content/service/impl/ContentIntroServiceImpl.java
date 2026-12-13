@@ -32,9 +32,15 @@ public class ContentIntroServiceImpl implements ContentIntroService
         CmsIntroConfig config = introConfigMapper.selectByConfigKey(normalizedKey);
         if (config == null)
         {
-            throw new ServiceException("未找到对应的介绍配置: " + normalizedKey);
+            IntroVO empty = new IntroVO();
+            empty.setConfigKey(normalizedKey);
+            empty.setTitle("");
+            empty.setContent(new java.util.HashMap<>());
+            return empty;
         }
-        return ContentConverter.toIntroVO(config);
+        IntroVO result = ContentConverter.toIntroVO(config);
+        if (ContentConstants.INTRO_KEY_COMPANY.equals(normalizedKey)) IntroFields.readLegacy(result.getContent());
+        return result;
     }
 
     @Override
@@ -47,7 +53,9 @@ public class ContentIntroServiceImpl implements ContentIntroService
         CmsIntroConfig entity = new CmsIntroConfig();
         entity.setConfigKey(normalizedKey);
         entity.setTitle(dto.getTitle().trim());
-        entity.setContentJson(ContentConverter.toJsonString(dto.getContent()));
+        entity.setContentJson(ContentConverter.toJsonString(IntroFields.merge(
+            ContentConstants.INTRO_KEY_COMPANY.equals(normalizedKey),
+            existing == null ? java.util.Map.of() : ContentConverter.toIntroVO(existing).getContent(), dto.getContent())));
 
         if (existing == null)
         {

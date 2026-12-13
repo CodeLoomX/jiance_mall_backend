@@ -59,8 +59,9 @@ public final class ContentConstants
         "craftsman_intro",
         "course_tab",
         "product_tab",
+        "course_category",
         "course_detail",
-        "product_detail",
+        "notice_detail",
         "custom"
     );
 
@@ -72,7 +73,7 @@ public final class ContentConstants
     );
 
     /** 首页聚合 Redis 缓存 Key */
-    public static final String CACHE_KEY_HOME_INIT = "miniapp:content:home:init";
+    public static final String CACHE_KEY_HOME_INIT = "miniapp:content:home:init:v2";
 
     /** 首页聚合缓存 TTL（秒） */
     public static final int CACHE_TTL_HOME_INIT_SECONDS = 60;
@@ -81,7 +82,7 @@ public final class ContentConstants
     public static final int HOME_NOTICE_LIMIT = 5;
 
     /** 首页热门课程展示条数上限 */
-    public static final int HOME_COURSE_LIMIT = 4;
+    public static final int HOME_COURSE_LIMIT = 2;
 
     /** 首页推荐商品展示条数上限（2x2） */
     public static final int HOME_PRODUCT_LIMIT = 4;

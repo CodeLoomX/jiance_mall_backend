@@ -89,4 +89,29 @@ public class ContentBannerController extends BaseController
     {
         return toAjax(bannerService.deleteBanners(ids, getUsername()));
     }
+
+    @PreAuthorize("@ss.hasPermi('business:content:banner:list')")
+    @GetMapping("/stats")
+    public AjaxResult stats()
+    {
+        return success(bannerService.stats());
+    }
+
+
+    @PreAuthorize("@ss.hasPermi('business:content:banner:list')")
+    @GetMapping("/targets")
+    public AjaxResult targets()
+    {
+        return success(bannerService.targets());
+    }
+
+    /** 调整轮播排序（置顶 / 上移 / 下移） */
+    @PreAuthorize("@ss.hasPermi('business:content:banner:edit')")
+    @Log(title = "滚动栏调序", businessType = BusinessType.UPDATE)
+    @PutMapping("/{id}/move")
+    public AjaxResult move(@PathVariable Long id, @RequestBody java.util.Map<String, String> body)
+    {
+        return toAjax(bannerService.moveBanner(id, body == null ? null : body.get("direction"), getUsername()));
+    }
+
 }

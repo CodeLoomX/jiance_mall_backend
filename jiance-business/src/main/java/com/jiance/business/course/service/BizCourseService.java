@@ -26,6 +26,8 @@ public interface BizCourseService
 
     int deleteCourses(Long[] ids, String operator);
 
+    int moveCourse(Long id, String direction, String operator);
+
     /** 小程序端：仅查询已上架课程，并附带最近一期开放班期日期 */
     List<CourseCardVO> listMiniappCourses(String category, String keyword);
 

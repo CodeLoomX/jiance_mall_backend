@@ -1,6 +1,8 @@
 package com.jiance.business.content.service.impl;
 
 import java.util.concurrent.TimeUnit;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -62,6 +64,20 @@ public class ContentCacheServiceImpl implements ContentCacheService
 
     @Override
     public void evictHomeInit()
+    {
+        if (TransactionSynchronizationManager.isSynchronizationActive())
+        {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization()
+            {
+                @Override
+                public void afterCommit() { clearHome(); }
+            });
+            return;
+        }
+        clearHome();
+    }
+
+    private void clearHome()
     {
         try
         {

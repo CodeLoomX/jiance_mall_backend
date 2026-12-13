@@ -23,32 +23,13 @@
         <result property="createTime"      column="create_time" />
         <result property="updateBy"        column="update_by" />
         <result property="updateTime"      column="update_time" />
+        <result property="totalHours"      column="total_hours" />
+        <result property="trainingDays"    column="training_days" />
+        <result property="teachingMode"    column="teaching_mode" />
+        <result property="classType"       column="class_type" />
+        <result property="categoryName"    column="category_name" />
+        <result property="categoryIcon"    column="category_icon" />
     </resultMap>
-
-    <sql id="selectCourseColumns">
-        select id, name, short_title, category, price_fen, hours_desc, audience, delivery_desc,
-               cover_url, intro, is_home_recommend, sort_order, status, del_flag,
-               create_by, create_time, update_by, update_time
-        from biz_course
-    </sql>
-
-    <select id="selectCourseList" parameterType="com.jiance.business.course.dto.CourseQueryDTO" resultMap="BizCourseResult">
-        <include refid="selectCourseColumns" />
-        where del_flag = '0'
-        <if test="name != null and name != ''">
-            and (name like concat('%', #{name}, '%') or short_title like concat('%', #{name}, '%'))
-        </if>
-        <if test="category != null and category != ''">
-            and category = #{category}
-        </if>
-        <if test="status != null and status != ''">
-            and status = #{status}
-        </if>
-        <if test="isHomeRecommend != null">
-            and is_home_recommend = #{isHomeRecommend}
-        </if>
-        order by sort_order asc, id asc
-    </select>
 
     <resultMap id="PublishedCourseResult" type="com.jiance.business.course.domain.PublishedCourse"
                extends="BizCourseResult">
@@ -56,22 +37,48 @@
                     resultMap="com.jiance.business.course.mapper.BizCourseScheduleMapper.BizCourseScheduleResult" />
     </resultMap>
 
-    <sql id="publishedCourseColumns">
-        c.id, c.name, c.short_title, c.category, c.price_fen, c.hours_desc, c.audience,
-        c.delivery_desc, c.cover_url, c.intro, c.is_home_recommend,
-        s.id as s_id, s.schedule_name as s_schedule_name, s.start_date as s_start_date
+    <sql id="selectCourseColumns">
+        select c.*, k.name as category_name, k.icon_url as category_icon
+        from biz_course c left join biz_course_category k on k.code=c.category and k.del_flag='0'
     </sql>
+
+    <sql id="publishedCourseColumns">
+        c.id, c.name, c.short_title, c.category, c.price_fen, c.total_hours, c.training_days,
+        c.teaching_mode, c.class_type, c.hours_desc, c.audience, c.delivery_desc, c.cover_url,
+        c.intro, c.is_home_recommend, c.sort_order, c.status,
+        k.name as category_name, k.icon_url as category_icon,
+        s.id as s_id, s.course_id as s_course_id, c.name as s_course_name,
+        s.schedule_name as s_schedule_name, s.start_date as s_start_date,
+        s.start_time as s_start_time, s.deadline as s_deadline,
+        s.enrollment_open as s_enrollment_open, s.location as s_location,
+        s.capacity as s_capacity, s.enrolled_count as s_enrolled_count,
+        <include refid="com.jiance.business.course.mapper.BizCourseScheduleMapper.reason" /> as s_reason,
+        <include refid="com.jiance.business.course.mapper.BizCourseScheduleMapper.status" /> as s_enroll_status
+    </sql>
+
+    <select id="selectCourseList" parameterType="com.jiance.business.course.dto.CourseQueryDTO" resultMap="BizCourseResult">
+        <include refid="selectCourseColumns" />
+        where c.del_flag = '0'
+        <if test="name != null and name != ''">
+            and (c.name like concat('%', #{name}, '%') or k.name like concat('%', #{name}, '%') or c.category like concat('%', #{name}, '%') or short_title like concat('%', #{name}, '%'))
+        </if>
+        <if test="category != null and category != ''">
+            and c.category = #{category}
+        </if>
+        <if test="status != null and status != ''">
+            and c.status = #{status}
+        </if>
+        <if test="isHomeRecommend != null">
+            and is_home_recommend = #{isHomeRecommend}
+        </if>
+        order by c.sort_order asc, c.id asc
+    </select>
 
     <select id="selectPublishedCourseList" resultMap="PublishedCourseResult">
         select <include refid="publishedCourseColumns" />
         from biz_course c
-        left join biz_course_schedule s on s.id = (
-            select n.id from biz_course_schedule n
-            where n.course_id = c.id and n.del_flag = '0'
-              and n.enroll_status in ('open', 'nearly_full')
-            order by n.start_date, n.id
-            limit 1
-        )
+        join biz_course_category k on k.code = c.category and k.del_flag = '0' and k.status = '1'
+        left join biz_course_schedule s on s.course_id = c.id and s.del_flag = '0'
         where c.del_flag = '0' and c.status = '1'
         <if test="category != null and category != ''">
             and c.category = #{category}
@@ -79,36 +86,44 @@
         <if test="keyword != null and keyword != ''">
             and (
                 c.name like concat('%', #{keyword}, '%')
+                or k.name like concat('%', #{keyword}, '%')
+                or c.category like concat('%', #{keyword}, '%')
                 or c.short_title like concat('%', #{keyword}, '%')
                 or c.audience like concat('%', #{keyword}, '%')
             )
         </if>
-        order by c.sort_order asc, c.id asc
+        order by c.sort_order asc, c.id asc, s.start_date asc, s.start_time asc, s.id asc
     </select>
 
     <select id="selectCourseById" resultMap="BizCourseResult">
         <include refid="selectCourseColumns" />
-        where id = #{id} and del_flag = '0'
+        where c.id = #{id} and c.del_flag = '0'
     </select>
 
     <select id="selectPublishedCourseById" resultMap="PublishedCourseResult">
-        select <include refid="publishedCourseColumns" />,
-               s.course_id as s_course_id, c.name as s_course_name, s.location as s_location,
-               s.capacity as s_capacity, s.enrolled_count as s_enrolled_count, s.enroll_status as s_enroll_status
+        select <include refid="publishedCourseColumns" />
         from biz_course c
-        left join biz_course_schedule s on s.course_id = c.id
-            and s.del_flag = '0' and s.enroll_status != 'closed'
+        join biz_course_category k on k.code = c.category and k.del_flag = '0' and k.status = '1'
+        left join biz_course_schedule s on s.course_id = c.id and s.del_flag = '0'
         where c.id = #{id} and c.del_flag = '0' and c.status = '1'
-        order by s.start_date, s.id
+        order by case when (<include refid="com.jiance.business.course.mapper.BizCourseScheduleMapper.reason" />) is null then 0
+                      when (<include refid="com.jiance.business.course.mapper.BizCourseScheduleMapper.reason" />) = '已开班' then 2
+                      else 1 end,
+                 s.start_date asc, s.start_time asc, s.id asc
+    </select>
+
+    <select id="lockCourse" resultMap="BizCourseResult">
+        <include refid="selectCourseColumns"/>
+        where c.id=#{id} and c.del_flag='0' for update
     </select>
 
     <insert id="insertCourse" parameterType="com.jiance.business.course.domain.BizCourse" useGeneratedKeys="true" keyProperty="id">
         insert into biz_course (
-            name, short_title, category, price_fen, hours_desc, audience, delivery_desc,
+            name, short_title, category, price_fen, total_hours, training_days, teaching_mode, class_type, hours_desc, audience, delivery_desc,
             cover_url, intro, is_home_recommend, sort_order, status, del_flag,
             create_by, create_time, update_by, update_time
         ) values (
-            #{name}, #{shortTitle}, #{category}, #{priceFen}, #{hoursDesc}, #{audience}, #{deliveryDesc},
+            #{name}, #{shortTitle}, #{category}, #{priceFen}, #{totalHours}, #{trainingDays}, #{teachingMode}, #{classType}, #{hoursDesc}, #{audience}, #{deliveryDesc},
             #{coverUrl}, #{intro}, #{isHomeRecommend}, #{sortOrder}, #{status}, '0',
             #{createBy}, sysdate(), #{updateBy}, sysdate()
         )
@@ -120,6 +135,7 @@
             short_title = #{shortTitle},
             category = #{category},
             price_fen = #{priceFen},
+            total_hours=#{totalHours}, training_days=#{trainingDays}, teaching_mode=#{teachingMode}, class_type=#{classType},
             hours_desc = #{hoursDesc},
             audience = #{audience},
             delivery_desc = #{deliveryDesc},
@@ -151,6 +167,15 @@
         <foreach collection="ids" item="id" open="(" separator="," close=")">
             #{id}
         </foreach>
+    </update>
+
+    <select id="lockAllCourseIdsOrdered" resultType="long">
+        select id from biz_course where del_flag = '0' order by sort_order asc, id asc for update
+    </select>
+
+    <update id="updateCourseSortOrder">
+        update biz_course set sort_order = #{sortOrder}, update_by = #{updateBy}, update_time = sysdate()
+        where id = #{id} and del_flag = '0'
     </update>
 
 </mapper>

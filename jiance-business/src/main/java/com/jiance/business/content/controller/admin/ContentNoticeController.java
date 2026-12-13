@@ -12,9 +12,11 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import com.jiance.business.content.domain.CmsNotice;
+import com.jiance.business.content.dto.NoticeCategorySaveDTO;
 import com.jiance.business.content.dto.NoticeQueryDTO;
 import com.jiance.business.content.dto.NoticeSaveDTO;
 import com.jiance.business.content.dto.NoticeStatusDTO;
+import com.jiance.business.content.service.ContentNoticeCategoryService;
 import com.jiance.business.content.service.ContentNoticeService;
 import com.jiance.common.annotation.Log;
 import com.jiance.common.core.controller.BaseController;
@@ -30,10 +32,13 @@ import com.jiance.common.enums.BusinessType;
 public class ContentNoticeController extends BaseController
 {
     private final ContentNoticeService noticeService;
+    private final ContentNoticeCategoryService categoryService;
 
-    public ContentNoticeController(ContentNoticeService noticeService)
+    public ContentNoticeController(ContentNoticeService noticeService,
+                                   ContentNoticeCategoryService categoryService)
     {
         this.noticeService = noticeService;
+        this.categoryService = categoryService;
     }
 
     /** 分页查询公告列表 */
@@ -89,4 +94,56 @@ public class ContentNoticeController extends BaseController
     {
         return toAjax(noticeService.deleteNotices(ids, getUsername()));
     }
+
+    @PreAuthorize("@ss.hasPermi('business:content:notice:list')")
+    @GetMapping("/stats")
+    public AjaxResult stats()
+    {
+        return success(noticeService.stats());
+    }
+
+    /** 查询公告分类列表 */
+    @PreAuthorize("@ss.hasPermi('business:content:notice:list')")
+    @GetMapping("/categories")
+    public AjaxResult listCategories()
+    {
+        return success(categoryService.listCategories());
+    }
+
+    /** 新增公告分类 */
+    @PreAuthorize("@ss.hasPermi('business:content:notice:edit')")
+    @Log(title = "公告分类", businessType = BusinessType.INSERT)
+    @PostMapping("/categories")
+    public AjaxResult addCategory(@Validated @RequestBody NoticeCategorySaveDTO dto)
+    {
+        return toAjax(categoryService.createCategory(dto, getUsername()));
+    }
+
+    /** 修改公告分类 */
+    @PreAuthorize("@ss.hasPermi('business:content:notice:edit')")
+    @Log(title = "公告分类", businessType = BusinessType.UPDATE)
+    @PutMapping("/categories/{code}")
+    public AjaxResult editCategory(@PathVariable String code, @Validated @RequestBody NoticeCategorySaveDTO dto)
+    {
+        return toAjax(categoryService.updateCategory(code, dto, getUsername()));
+    }
+
+    /** 调整公告分类顺序 */
+    @PreAuthorize("@ss.hasPermi('business:content:notice:edit')")
+    @Log(title = "公告分类", businessType = BusinessType.UPDATE)
+    @PutMapping("/categories/{code}/move")
+    public AjaxResult moveCategory(@PathVariable String code, @RequestBody java.util.Map<String, String> body)
+    {
+        return toAjax(categoryService.moveCategory(code, body == null ? null : body.get("direction"), getUsername()));
+    }
+
+    /** 删除公告分类 */
+    @PreAuthorize("@ss.hasPermi('business:content:notice:edit')")
+    @Log(title = "公告分类", businessType = BusinessType.DELETE)
+    @DeleteMapping("/categories/{code}")
+    public AjaxResult removeCategory(@PathVariable String code)
+    {
+        return toAjax(categoryService.deleteCategory(code, getUsername()));
+    }
+
 }

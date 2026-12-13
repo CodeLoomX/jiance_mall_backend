@@ -37,4 +37,8 @@ public interface CmsNoticeMapper
 
     /** 逻辑删除公告（批量） */
     int deleteNoticeByIds(@Param("ids") Long[] ids, @Param("updateBy") String updateBy);
+
+    java.util.Map<String, Object> stats();
+    CmsNotice lockNotice(@Param("id") Long id);
+
 }

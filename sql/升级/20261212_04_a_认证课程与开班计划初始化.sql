@@ -1,4 +1,4 @@
--- 已有库升级脚本（可重复执行）：新增认证课程与开班计划表结构、种子数据与菜单权限（A 模块分段 2000 ~ 2025）
+-- 已有库升级脚本（可重复执行）：新增认证课程与开班计划表结构与菜单权限（A 模块分段 2000 ~ 2025）
 SET NAMES utf8mb4;
 
 CREATE TABLE IF NOT EXISTS biz_course (
@@ -47,56 +47,7 @@ CREATE TABLE IF NOT EXISTS biz_course_schedule (
 
 START TRANSACTION;
 
--- 7 门认证课程默认种子数据（对齐方案 PDF 第 10 页，学费统一以分存储）
-INSERT INTO biz_course (id, name, short_title, category, price_fen, hours_desc, audience, delivery_desc, cover_url, intro, is_home_recommend, sort_order, status, del_flag, create_by, create_time)
-SELECT 1, 'H3CNE 认证培训', 'H3CNE / H3CSE 认证班', 'H3C', 250000, '40课时（5天）', '网络运维与 IT 从业人员', '线下实训 · 近期开班', '', '系统讲解网络基础与路由交换核心技术，线下实训面授，真实机架实验环境，原厂认证讲师手把手带教。', 1, 1, '1', '0', 'admin', SYSDATE()
-WHERE NOT EXISTS (SELECT 1 FROM biz_course WHERE id = 1);
-
-INSERT INTO biz_course (id, name, short_title, category, price_fen, hours_desc, audience, delivery_desc, cover_url, intro, is_home_recommend, sort_order, status, del_flag, create_by, create_time)
-SELECT 2, 'H3CSE 认证培训', 'H3CSE 高级路由交换班', 'H3C', 420000, '64课时（8天）', '具备网络基础的运维与集成工程师', '线下实训 · 周末精讲', '', '深入大中型企业网络路由交换、安全与高可用架构，真机实验实战，夯实中级认证技能。', 1, 2, '1', '0', 'admin', SYSDATE()
-WHERE NOT EXISTS (SELECT 1 FROM biz_course WHERE id = 2);
-
-INSERT INTO biz_course (id, name, short_title, category, price_fen, hours_desc, audience, delivery_desc, cover_url, intro, is_home_recommend, sort_order, status, del_flag, create_by, create_time)
-SELECT 3, 'H3CPME 认证培训', 'H3CPME 项目管理认证', 'H3C', 680000, '48课时（6天）', 'IT 项目经理与售前交付骨干', '线下实训 · 近期开班', '', '聚焦网络工程项目管理与全周期交付规范，结合真实政企案例讲透交付流程与风险管控。', 0, 3, '1', '0', 'admin', SYSDATE()
-WHERE NOT EXISTS (SELECT 1 FROM biz_course WHERE id = 3);
-
-INSERT INTO biz_course (id, name, short_title, category, price_fen, hours_desc, audience, delivery_desc, cover_url, intro, is_home_recommend, sort_order, status, del_flag, create_by, create_time)
-SELECT 4, 'H3C WLAN 无线认证', 'H3C WLAN 无线规划班', 'H3C', 680000, '40课时（5天）', '企业无线网络规划与运维工程师', '线下实训 · 近期开班', '', '覆盖 Wi-Fi 6/7 园区无线网络规划、AC+AP 漫游优化、射频调优与排错实战。', 0, 4, '1', '0', 'admin', SYSDATE()
-WHERE NOT EXISTS (SELECT 1 FROM biz_course WHERE id = 4);
-
-INSERT INTO biz_course (id, name, short_title, category, price_fen, hours_desc, audience, delivery_desc, cover_url, intro, is_home_recommend, sort_order, status, del_flag, create_by, create_time)
-SELECT 5, 'H3CIE 认证培训', 'H3CIE 专家冲刺班', 'H3C', 1280000, '96课时（12天）', '资深网络架构师与高级技术专家', '线下实训 · 专家冲刺', '', '面向互联网专家级认证，提供全真 LAB 拓扑模拟、故障排错精讲与 1 对 1 考前辅导。', 0, 5, '1', '0', 'admin', SYSDATE()
-WHERE NOT EXISTS (SELECT 1 FROM biz_course WHERE id = 5);
-
-INSERT INTO biz_course (id, name, short_title, category, price_fen, hours_desc, audience, delivery_desc, cover_url, intro, is_home_recommend, sort_order, status, del_flag, create_by, create_time)
-SELECT 6, '红帽 RHCE 认证培训', '红帽 RHCE / RHCSE 认证班', 'RedHat', 380000, '48课时（6天）', 'Linux 系统运维与云计算从业者', '线下实训 · 全日制脱产', '', '紧贴企业生产环境，系统掌握 RHEL 系统管理、Ansible 自动化运维与核心服务部署。', 1, 6, '1', '0', 'admin', SYSDATE()
-WHERE NOT EXISTS (SELECT 1 FROM biz_course WHERE id = 6);
-
-INSERT INTO biz_course (id, name, short_title, category, price_fen, hours_desc, audience, delivery_desc, cover_url, intro, is_home_recommend, sort_order, status, del_flag, create_by, create_time)
-SELECT 7, '红帽 RHCSE 认证培训', '红帽 RHCSE 架构安全班', 'RedHat', 560000, '56课时（7天）', '具备 Linux 基础的系统架构与安全工程师', '线下实训 · 近期开班', '', '聚焦企业级 Linux 高级安全加固、容器平台与高可用集群运维实践。', 0, 7, '1', '0', 'admin', SYSDATE()
-WHERE NOT EXISTS (SELECT 1 FROM biz_course WHERE id = 7);
-
--- 5 个线下开班计划默认种子数据（对齐方案 PDF 第 11 页）
-INSERT INTO biz_course_schedule (id, course_id, schedule_name, start_date, location, capacity, enrolled_count, enroll_status, version, del_flag, create_by, create_time)
-SELECT 1, 1, '近期线下班', '2026-12-18', '南京软件大道实训室 A', 20, 14, 'open', 0, '0', 'admin', SYSDATE()
-WHERE NOT EXISTS (SELECT 1 FROM biz_course_schedule WHERE id = 1);
-
-INSERT INTO biz_course_schedule (id, course_id, schedule_name, start_date, location, capacity, enrolled_count, enroll_status, version, del_flag, create_by, create_time)
-SELECT 2, 1, '下期预约班', '2027-01-12', '南京软件大道实训室 A', 20, 6, 'open', 0, '0', 'admin', SYSDATE()
-WHERE NOT EXISTS (SELECT 1 FROM biz_course_schedule WHERE id = 2);
-
-INSERT INTO biz_course_schedule (id, course_id, schedule_name, start_date, location, capacity, enrolled_count, enroll_status, version, del_flag, create_by, create_time)
-SELECT 3, 2, '12月周末精讲班', '2026-12-21', '南京软件大道实训室 B', 16, 13, 'nearly_full', 0, '0', 'admin', SYSDATE()
-WHERE NOT EXISTS (SELECT 1 FROM biz_course_schedule WHERE id = 3);
-
-INSERT INTO biz_course_schedule (id, course_id, schedule_name, start_date, location, capacity, enrolled_count, enroll_status, version, del_flag, create_by, create_time)
-SELECT 4, 5, 'H3CIE 专家冲刺班', '2026-12-26', '南京总部实验室 3F', 12, 9, 'nearly_full', 0, '0', 'admin', SYSDATE()
-WHERE NOT EXISTS (SELECT 1 FROM biz_course_schedule WHERE id = 4);
-
-INSERT INTO biz_course_schedule (id, course_id, schedule_name, start_date, location, capacity, enrolled_count, enroll_status, version, del_flag, create_by, create_time)
-SELECT 5, 6, 'RHCE 全日制脱产班', '2026-12-22', '南京软件大道 Linux 实验室', 18, 11, 'open', 0, '0', 'admin', SYSDATE()
-WHERE NOT EXISTS (SELECT 1 FROM biz_course_schedule WHERE id = 5);
-
+-- 正式升级不插入示例记录。空白演示库完成全部升级后可单独执行 sql/演示/一期示例.sql。
 -- 幂等写入「业务运营」目录及认证课程 / 开班计划菜单与按钮权限（A 模块分段 2000 ~ 2025）
 INSERT IGNORE INTO sys_menu VALUES (2000, '业务运营', 0, 4, 'business', NULL, '', '', 1, 0, 'M', '0', '0', '', 'shopping', 'admin', SYSDATE(), '', NULL, '业务运营管理目录');
 

@@ -22,26 +22,22 @@ public class CourseSaveDTO
     @Size(max = 120, message = "首页短标题不能超过 120 个字符")
     private String shortTitle;
 
-    /** 体系分类（H3C / RedHat） */
+    /** 稳定的认证类别编码 */
     @NotBlank(message = "请选择品牌体系分类")
     private String category;
 
     /** 课程学费（单位：分） */
     @NotNull(message = "课程学费不能为空")
     @Min(value = 0, message = "课程学费不能为负数")
+    @com.fasterxml.jackson.databind.annotation.JsonDeserialize(using = StrictInteger.class)
     private Integer priceFen;
-
-    /** 课时安排 */
-    @NotBlank(message = "课时安排不能为空")
-    @Size(max = 60, message = "课时安排不能超过 60 个字符")
-    private String hoursDesc;
 
     /** 适合人群 */
     @Size(max = 200, message = "适合人群不能超过 200 个字符")
     private String audience;
 
-    /** 授课方式 */
-    @Size(max = 100, message = "授课方式不能超过 100 个字符")
+    /** 班型补充说明 */
+    @Size(max = 100, message = "补充说明不能超过 100 个字符")
     private String deliveryDesc;
 
     /** 课程封面图 URL */
@@ -108,16 +104,6 @@ public class CourseSaveDTO
     public void setPriceFen(Integer priceFen)
     {
         this.priceFen = priceFen;
-    }
-
-    public String getHoursDesc()
-    {
-        return hoursDesc;
-    }
-
-    public void setHoursDesc(String hoursDesc)
-    {
-        this.hoursDesc = hoursDesc;
     }
 
     public String getAudience()
@@ -189,4 +175,23 @@ public class CourseSaveDTO
     {
         this.status = status;
     }
+
+    @com.fasterxml.jackson.databind.annotation.JsonDeserialize(using = StrictInteger.class)
+    private Integer totalHours;
+    public Integer getTotalHours() { return totalHours; }
+    public void setTotalHours(Integer totalHours) { this.totalHours = totalHours; }
+
+    @com.fasterxml.jackson.databind.annotation.JsonDeserialize(using = StrictInteger.class)
+    private Integer trainingDays;
+    public Integer getTrainingDays() { return trainingDays; }
+    public void setTrainingDays(Integer trainingDays) { this.trainingDays = trainingDays; }
+
+    private String teachingMode;
+    public String getTeachingMode() { return teachingMode; }
+    public void setTeachingMode(String teachingMode) { this.teachingMode = teachingMode; }
+
+    private String classType;
+    public String getClassType() { return classType; }
+    public void setClassType(String classType) { this.classType = classType; }
+
 }

@@ -13,7 +13,6 @@ public class BannerSaveDTO
     private Long id;
 
     /** 轮播主标题 */
-    @NotBlank(message = "轮播主标题不能为空")
     @Size(max = 100, message = "轮播主标题不能超过100个字符")
     private String title;
 

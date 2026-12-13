@@ -56,4 +56,9 @@ public class NoticeQueryDTO
     {
         this.isTop = isTop;
     }
+
+    private String phase;
+    public String getPhase() { return phase; }
+    public void setPhase(String phase) { this.phase = phase; }
+
 }

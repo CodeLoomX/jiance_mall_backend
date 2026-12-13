@@ -9,8 +9,11 @@
         <result property="name"         column="name" />
         <result property="shortTitle"   column="short_title" />
         <result property="category"     column="category" />
+        <result property="categoryName" column="category_name" />
+        <result property="categoryIcon" column="category_icon" />
         <result property="priceFen"     column="price_fen" />
         <result property="hoursDesc"    column="hours_desc" />
+        <result property="teachingMode" column="teaching_mode" />
         <result property="deliveryDesc" column="delivery_desc" />
         <result property="coverUrl"     column="cover_url" />
     </resultMap>
@@ -36,14 +39,15 @@
         <result property="learnersCount" column="learners_count" />
     </resultMap>
 
+    <sql id="publicCourses">
+        select c.id,c.name,c.short_title,c.category,c.price_fen,c.hours_desc,c.teaching_mode,c.delivery_desc,c.cover_url,
+               k.name category_name,k.icon_url category_icon
+        from biz_course c join biz_course_category k on k.code=c.category
+        where c.del_flag='0' and c.status='1' and k.del_flag='0' and k.status='1'
+    </sql>
     <select id="selectHomeHotCourses" resultMap="HomeCourseCardResult">
-        select id, name, short_title, category, price_fen, hours_desc, delivery_desc, cover_url
-        from biz_course
-        where del_flag = '0'
-          and status = '1'
-          and is_home_recommend = 1
-        order by sort_order asc, id desc
-        limit #{limit}
+        <include refid="publicCourses"/>
+        and c.is_home_recommend=1 order by c.sort_order,c.id limit #{limit}
     </select>
 
     <select id="selectHomeRecommendProducts" resultMap="HomeProductCardResult">
@@ -57,18 +61,11 @@
     </select>
 
     <select id="searchCourses" resultMap="HomeCourseCardResult">
-        select id, name, short_title, category, price_fen, hours_desc, delivery_desc, cover_url
-        from biz_course
-        where del_flag = '0'
-          and status = '1'
-          and (
-              name like concat('%', #{keyword}, '%')
-              or short_title like concat('%', #{keyword}, '%')
-              or category like concat('%', #{keyword}, '%')
-              or audience like concat('%', #{keyword}, '%')
-          )
-        order by is_home_recommend desc, sort_order asc, id desc
-        limit #{limit}
+        <include refid="publicCourses"/>
+        and (c.name like concat('%', #{keyword}, '%') or c.short_title like concat('%', #{keyword}, '%')
+          or k.name like concat('%', #{keyword}, '%') or c.category like concat('%', #{keyword}, '%')
+          or c.audience like concat('%', #{keyword}, '%'))
+        order by c.is_home_recommend desc,c.sort_order,c.id limit #{limit}
     </select>
 
     <select id="searchProducts" resultMap="HomeProductCardResult">

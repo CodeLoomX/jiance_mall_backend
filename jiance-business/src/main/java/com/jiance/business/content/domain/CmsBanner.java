@@ -151,4 +151,13 @@ public class CmsBanner extends BaseEntity
     {
         this.delFlag = delFlag;
     }
+
+    private String invalidReason;
+    public String getInvalidReason() { return invalidReason; }
+    public void setInvalidReason(String invalidReason) { this.invalidReason = invalidReason; }
+
+    private String targetLabel;
+    public String getTargetLabel() { return targetLabel; }
+    public void setTargetLabel(String targetLabel) { this.targetLabel = targetLabel; }
+
 }

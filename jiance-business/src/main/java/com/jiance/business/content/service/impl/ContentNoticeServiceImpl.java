@@ -7,8 +7,10 @@ import org.springframework.transaction.annotation.Transactional;
 import com.jiance.business.content.constant.ContentConstants;
 import com.jiance.business.content.converter.ContentConverter;
 import com.jiance.business.content.domain.CmsNotice;
+import com.jiance.business.content.domain.CmsNoticeCategory;
 import com.jiance.business.content.dto.NoticeQueryDTO;
 import com.jiance.business.content.dto.NoticeSaveDTO;
+import com.jiance.business.content.mapper.CmsNoticeCategoryMapper;
 import com.jiance.business.content.mapper.CmsNoticeMapper;
 import com.jiance.business.content.service.ContentCacheService;
 import com.jiance.business.content.service.ContentNoticeService;
@@ -24,11 +26,15 @@ import com.jiance.common.utils.StringUtils;
 public class ContentNoticeServiceImpl implements ContentNoticeService
 {
     private final CmsNoticeMapper noticeMapper;
+    private final CmsNoticeCategoryMapper categoryMapper;
     private final ContentCacheService cacheService;
 
-    public ContentNoticeServiceImpl(CmsNoticeMapper noticeMapper, ContentCacheService cacheService)
+    public ContentNoticeServiceImpl(CmsNoticeMapper noticeMapper,
+                                    CmsNoticeCategoryMapper categoryMapper,
+                                    ContentCacheService cacheService)
     {
         this.noticeMapper = noticeMapper;
+        this.categoryMapper = categoryMapper;
         this.cacheService = cacheService;
     }
 
@@ -62,7 +68,7 @@ public class ContentNoticeServiceImpl implements ContentNoticeService
         CmsNotice notice = noticeMapper.selectActiveNoticeById(id);
         if (notice == null)
         {
-            throw new ServiceException("公告不存在或已下线");
+            throw new ServiceException("公告不存在或已下线", 404);
         }
         return ContentConverter.toNoticeDetailVO(notice);
     }
@@ -71,9 +77,9 @@ public class ContentNoticeServiceImpl implements ContentNoticeService
     @Transactional(rollbackFor = Exception.class)
     public int createNotice(NoticeSaveDTO dto, String operator)
     {
-        validateNotice(dto);
+        validateNotice(dto, null);
         CmsNotice entity = ContentConverter.toNoticeEntity(dto);
-        fillPublishTimeIfNeeded(entity, null);
+        prepare(entity, null, dto.getPublishMode());
         entity.setCreateBy(operator);
         int rows = noticeMapper.insertNotice(entity);
         cacheService.evictHomeInit();
@@ -88,11 +94,11 @@ public class ContentNoticeServiceImpl implements ContentNoticeService
         {
             throw new ServiceException("修改公告时 ID 不能为空");
         }
-        CmsNotice existing = getNoticeById(dto.getId());
-        validateNotice(dto);
+        CmsNotice existing = lock(dto.getId());
+        validateNotice(dto, existing);
 
         CmsNotice entity = ContentConverter.toNoticeEntity(dto);
-        fillPublishTimeIfNeeded(entity, existing.getPublishTime());
+        prepare(entity, existing, dto.getPublishMode());
         entity.setUpdateBy(operator);
         int rows = noticeMapper.updateNotice(entity);
         cacheService.evictHomeInit();
@@ -104,9 +110,10 @@ public class ContentNoticeServiceImpl implements ContentNoticeService
     public int changeNoticeStatus(Long id, String status, String operator)
     {
         validateStatus(status);
-        CmsNotice existing = getNoticeById(id);
-        Date publishTime = ContentConstants.NOTICE_STATUS_PUBLISHED.equals(status) && existing.getPublishTime() == null
-            ? new Date() : null;
+        CmsNotice existing = lock(id);
+        existing.setStatus(status);
+        if ("1".equals(status)) prepare(existing, null, "now");
+        Date publishTime = existing.getPublishTime();
         int rows = noticeMapper.updateNoticeStatus(id, status, publishTime, operator);
         cacheService.evictHomeInit();
         return rows;
@@ -125,12 +132,18 @@ public class ContentNoticeServiceImpl implements ContentNoticeService
         return rows;
     }
 
-    private void validateNotice(NoticeSaveDTO dto)
+    private void validateNotice(NoticeSaveDTO dto, CmsNotice existing)
     {
         String category = dto.getCategory().trim();
-        if (!ContentConstants.VALID_NOTICE_CATEGORIES.contains(category))
+        CmsNoticeCategory cat = categoryMapper.selectByCode(category);
+        if (cat == null)
         {
-            throw new ServiceException("不支持的公告分类: " + category);
+            throw new ServiceException("公告分类不存在: " + category);
+        }
+        boolean unchanged = existing != null && category.equals(existing.getCategory());
+        if (!unchanged && !"1".equals(cat.getStatus()))
+        {
+            throw new ServiceException("公告分类已停用，请选择其他分类: " + cat.getName());
         }
         if (StringUtils.isNotBlank(dto.getStatus()))
         {
@@ -141,11 +154,6 @@ public class ContentNoticeServiceImpl implements ContentNoticeService
             && dto.getIsTop() != ContentConstants.TOP_YES)
         {
             throw new ServiceException("置顶标识只能为 0 或 1");
-        }
-        if (dto.getPublishTime() != null && dto.getExpireTime() != null
-            && dto.getExpireTime().before(dto.getPublishTime()))
-        {
-            throw new ServiceException("有效期截止时间不能早于发布时间");
         }
     }
 
@@ -158,11 +166,41 @@ public class ContentNoticeServiceImpl implements ContentNoticeService
         }
     }
 
-    private void fillPublishTimeIfNeeded(CmsNotice entity, Date existingPublishTime)
+    private CmsNotice lock(Long id)
     {
-        if (ContentConstants.NOTICE_STATUS_PUBLISHED.equals(entity.getStatus()) && entity.getPublishTime() == null)
-        {
-            entity.setPublishTime(existingPublishTime != null ? existingPublishTime : new Date());
-        }
+        CmsNotice existing = noticeMapper.lockNotice(id);
+        if (existing == null) throw new ServiceException("公告不存在或已删除");
+        return existing;
     }
+
+    private void prepare(CmsNotice entity, CmsNotice previous, String mode)
+    {
+        if (!"1".equals(entity.getStatus()))
+        {
+            entity.setPublishTime(null);
+            return;
+        }
+        // MySQL DATETIME 精度为秒，避免舍入到下一秒使立即发布短暂显示为待生效。
+        Date now = Date.from(java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS));
+        Date start = entity.getPublishTime();
+        if ("scheduled".equals(mode))
+        {
+            if (start == null || !start.after(now)) throw new ServiceException("定时发布请选择未来的生效时间");
+        }
+        else if (!"now".equals(mode) && previous != null && "active".equals(previous.getPhase()))
+        {
+            start = previous.getPublishTime();
+        }
+        else if ("now".equals(mode) || start == null || !start.after(now))
+        {
+            start = now;
+        }
+        if (entity.getExpireTime() != null &&
+            (!entity.getExpireTime().after(start) || !entity.getExpireTime().after(now)))
+            throw new ServiceException("请修改截止时间，须晚于生效时间和当前时间");
+        entity.setPublishTime(start);
+    }
+
+    public java.util.Map<String, Object> stats() { return noticeMapper.stats(); }
+    public List<CmsNotice> activePage() { return noticeMapper.selectActiveNotices(0); }
 }

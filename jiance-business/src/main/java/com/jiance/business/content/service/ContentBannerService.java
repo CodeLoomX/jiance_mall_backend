@@ -31,4 +31,10 @@ public interface ContentBannerService
 
     /** 批量逻辑删除轮播 */
     int deleteBanners(Long[] ids, String operator);
+
+    int moveBanner(Long id, String direction, String operator);
+
+    java.util.Map<String, Object> stats();
+    List<java.util.Map<String, String>> targets();
+
 }

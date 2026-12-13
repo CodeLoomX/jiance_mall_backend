@@ -1,5 +1,5 @@
 -- 建策科技业务初始化脚本（新建空库在 01_系统初始化.sql、02_Quartz初始化.sql 后执行）
--- 本脚本会重建同名业务表并写入默认业务数据与业务菜单。
+-- 重建同名业务表，仅预置认证类别与菜单。空白演示库可另执行 sql/演示/一期示例.sql。
 
 SET NAMES utf8mb4;
 
@@ -48,6 +48,27 @@ CREATE TABLE cms_intro_config (
 -- ----------------------------
 -- 3. 面向小程序的公告管理表 cms_notice
 -- ----------------------------
+DROP TABLE IF EXISTS cms_notice_category;
+CREATE TABLE cms_notice_category (
+    code        VARCHAR(30)  NOT NULL                  COMMENT '分类固定编码',
+    name        VARCHAR(40)  NOT NULL                  COMMENT '分类名称',
+    sort_order  INT          NOT NULL DEFAULT 1        COMMENT '展示顺序（从 1 起连续递增）',
+    status      CHAR(1)      NOT NULL DEFAULT '1'      COMMENT '状态（1启用 0停用）',
+    del_flag    CHAR(1)      NOT NULL DEFAULT '0'      COMMENT '逻辑删除标志（0正常 2删除）',
+    create_by   VARCHAR(64)  DEFAULT ''                COMMENT '创建者',
+    create_time DATETIME     DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    update_by   VARCHAR(64)  DEFAULT ''                COMMENT '更新者',
+    update_time DATETIME     DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (code),
+    KEY idx_cms_notice_category_sort (del_flag, status, sort_order)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='小程序公告分类表';
+
+INSERT INTO cms_notice_category (code, name, sort_order, status, del_flag, create_by)
+VALUES
+    ('class_open', '开班通知', 1, '1', '0', 'admin'),
+    ('academy_news', '学院动态', 2, '1', '0', 'admin'),
+    ('platform', '平台公告', 3, '1', '0', 'admin');
+
 DROP TABLE IF EXISTS cms_notice;
 CREATE TABLE cms_notice (
     id           BIGINT        NOT NULL AUTO_INCREMENT COMMENT '主键 ID',
@@ -68,58 +89,6 @@ CREATE TABLE cms_notice (
     KEY idx_cms_notice_active (del_flag, status, is_top, publish_time),
     KEY idx_cms_notice_category (del_flag, category)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='小程序公告表';
-
--- ----------------------------
--- 默认种子数据（内容模块）
--- ----------------------------
-INSERT INTO cms_banner (id, title, subtitle, badge_text, image_url, theme_style, jump_type, jump_target, sort_order, status, del_flag, create_by, create_time)
-VALUES
-(1, '建策科技 · 企业简介', '专注 ICT 认证培训与企业云产品服务', '新三板挂牌 · 830868', '/profile/banner/company.jpg', 'blue', 'company_intro', '', 1, '1', '0', 'admin', SYSDATE()),
-(2, '南京工匠学院介绍', '工业和工程数字技能赋能 · 精品视频课程', '市总工会授牌 · 省级重点扶持', '/profile/banner/academy.jpg', 'red', 'craftsman_intro', '', 2, '1', '0', 'admin', SYSDATE()),
-(3, 'H3C / 红帽认证线下实训班', '近期排期明确 · 全真机实验环境', '官方授权 · 线下真机', '/profile/banner/course.jpg', 'indigo', 'course_tab', '', 3, '1', '0', 'admin', SYSDATE()),
-(4, '移动云电脑 · Token算力直供', '企业采购专享 · 一键在线询价', '政企直供 · 在线询价', '/profile/banner/product.jpg', 'teal', 'product_tab', '', 4, '1', '0', 'admin', SYSDATE());
-
-INSERT INTO cms_intro_config (id, config_key, title, content_json, del_flag, create_by, create_time)
-VALUES
-(1, 'company_profile', '建策科技',
- JSON_OBJECT(
-     'stockCode', '830868',
-     'website', 'www.jiancenj.com',
-     'hotline', '025-86208368',
-     'wechat', 'jiance_edu01',
-     'qrcodeUrl', '',
-     'address', '南京市雨花台区软件大道180号建策实训中心',
-     'workHours', '周一至周日 09:00 - 18:30',
-     'summary', '专注 H3C、红帽认证线下培训，提供移动云电脑、Token 及 IT 产品服务。',
-     'tags', JSON_ARRAY('新三板挂牌 · 830868', 'H3C授权培训中心', '红帽认证培训伙伴', '南京工匠学院共建单位')
- ),
- '0', 'admin', SYSDATE()),
-(2, 'craftsman_academy', '南京工匠学院',
- JSON_OBJECT(
-     'awardTitle', '南京市总工会授牌资质',
-     'supportLevel', '江苏省重点扶持名额',
-     'plannedCourseCount', 20,
-     'storageQuotaGb', 20,
-     'advantages', JSON_ARRAY('官方认证授牌基地，面向南京市工会职工技能提升', '入选江苏省重点扶持计划，持续开展高质量发展数字化实训', '支持站内高清视频点播，并兼容小鹅通与百度网盘课件直达', '依托建策科技真机实验室，支撑工会与企业定制化现场实训'),
-     'directions', JSON_ARRAY('网络运维', 'Linux 系统', '云与 AI 赋能', '安全与实操'),
-     'overview', '南京工匠学院由南京市总工会授牌认定，2026 年入选江苏省重点扶持名额。依托建策科技实训基地与师资体系，面向全市工会职工开展网络运维、Linux 系统、云计算与 AI 应用实战赋能。'
- ),
- '0', 'admin', SYSDATE());
-
-INSERT INTO cms_notice (id, title, category, summary, content, is_top, publish_time, expire_time, status, del_flag, create_by, create_time)
-VALUES
-(1, '12 月 H3CNE / 红帽 RHCE 线下真机实训班火热招生中', 'class_open',
- '本期线下班配备全真机实验环境，支持小程序在线支付直接锁定席位，开班前由教务统一安排入群。',
- '各位学员：12 月 H3CNE / 红帽 RHCE 线下真机实训班现已全面开放报名。本期班期配备建策科技软件大道实训中心全真机实验环境，由原厂认证讲师全程面授带教，支持小程序在线选班期与微信支付锁定席位，开班前教务老师将第一时间联系确认排班并拉群通知。',
- 1, SYSDATE(), '2026-12-31 23:59:59', '1', '0', 'admin', SYSDATE()),
-(2, '南京工匠学院首批 6 门职工数字化赋能示范精品课正式上线', 'academy_news',
- '覆盖园区网故障排错、Linux 自动化运维、AI 办公提效与等保安全加固，支持小程序高清点播与外链学习。',
- '南京工匠学院首批 6 门面向全市工会职工的数字化赋能示范精品课程已正式上线，内容覆盖企业园区网故障排查与核心路由实战、Linux 生产环境日常巡检与自动化运维、AI 办公提效及内网安全加固等紧缺方向，欢迎前往「工匠学院」板块免费学习。',
- 0, SYSDATE(), '2027-03-31 23:59:59', '1', '0', 'admin', SYSDATE()),
-(3, '政企客户批量采购移动云电脑与 AI Token 资源包享年度折扣', 'platform',
- '支持对公结算、正规专票及 1 对 1 技术顾问方案核价，点击产品商城即可在线提交询价单。',
- '为助力政企客户降本增效，即日起批量采购移动云电脑政企版/进阶版及 AI Token 算力资源包均可享受年度阶梯折扣，支持对公结算与正规增值税专票，并由专属销售顾问提供 1 对 1 选型核价服务。',
- 0, SYSDATE(), '2027-01-31 23:59:59', '1', '0', 'admin', SYSDATE());
 
 -- ----------------------------
 -- 业务菜单与权限 SQL（B 模块主键分段：2500 ~ 2999）
@@ -156,21 +125,25 @@ CREATE TABLE biz_course (
     id                BIGINT        NOT NULL AUTO_INCREMENT COMMENT '主键 ID',
     name              VARCHAR(120)  NOT NULL                COMMENT '课程名称（如：H3CNE 认证培训）',
     short_title       VARCHAR(120)  DEFAULT ''              COMMENT '首页短标题',
-    category          VARCHAR(30)   NOT NULL                COMMENT '体系分类（H3C / RedHat）',
+    category          VARCHAR(30)   NOT NULL                COMMENT '认证类别编码',
     price_fen         INT           NOT NULL DEFAULT 0      COMMENT '课程学费（单位：分）',
     hours_desc        VARCHAR(60)   NOT NULL                COMMENT '课时安排（如：40课时（5天））',
     audience          VARCHAR(200)  DEFAULT ''              COMMENT '适合人群',
-    delivery_desc     VARCHAR(100)  DEFAULT ''              COMMENT '授课方式（如：线下实训 · 近期开班）',
+    delivery_desc     VARCHAR(100)  DEFAULT ''              COMMENT '班型补充说明',
     cover_url         VARCHAR(500)  DEFAULT ''              COMMENT '课程封面图 URL',
     intro             TEXT                                  COMMENT '课程简介',
     is_home_recommend TINYINT(1)    NOT NULL DEFAULT 0      COMMENT '是否首页热门展示（1是 0否）',
     sort_order        INT           NOT NULL DEFAULT 10     COMMENT '排序号（越小越靠前）',
-    status            CHAR(1)       NOT NULL DEFAULT '1'    COMMENT '上下架状态（1上架 0下架）',
+    status            CHAR(1)       NOT NULL DEFAULT '0'    COMMENT '上下架状态（1上架 0下架）',
     del_flag          CHAR(1)       NOT NULL DEFAULT '0'    COMMENT '逻辑删除标志（0正常 2删除）',
     create_by         VARCHAR(64)   DEFAULT ''              COMMENT '创建者',
     create_time       DATETIME      DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     update_by         VARCHAR(64)   DEFAULT ''              COMMENT '更新者',
     update_time       DATETIME      DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    total_hours INT NULL,
+    training_days INT NULL,
+    teaching_mode VARCHAR(20) NULL,
+    class_type VARCHAR(60) NULL,
     PRIMARY KEY (id),
     KEY idx_biz_course_cat_status (del_flag, status, category, sort_order),
     KEY idx_biz_course_home (del_flag, status, is_home_recommend, sort_order)
@@ -188,38 +161,20 @@ CREATE TABLE biz_course_schedule (
     location       VARCHAR(150)  NOT NULL                COMMENT '实训室地点',
     capacity       INT           NOT NULL DEFAULT 20     COMMENT '计划招生限额',
     enrolled_count INT           NOT NULL DEFAULT 0      COMMENT '已报名/已锁定人数',
-    enroll_status  VARCHAR(20)   NOT NULL DEFAULT 'open' COMMENT '招生状态（open招生中 / nearly_full即将满班 / full已满班 / closed已截止）',
+    enroll_status  VARCHAR(20)   NOT NULL DEFAULT 'closed' COMMENT '招生状态（open招生中 / nearly_full即将满班 / full已满班 / closed已截止）',
     version        INT           NOT NULL DEFAULT 0      COMMENT '乐观锁版本号（防高并发超卖）',
     del_flag       CHAR(1)       NOT NULL DEFAULT '0'    COMMENT '逻辑删除标志（0正常 2删除）',
     create_by      VARCHAR(64)   DEFAULT ''              COMMENT '创建者',
     create_time    DATETIME      DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     update_by      VARCHAR(64)   DEFAULT ''              COMMENT '更新者',
     update_time    DATETIME      DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    start_time TIME NULL,
+    deadline DATETIME NULL,
+    enrollment_open TINYINT NOT NULL DEFAULT 0,
     PRIMARY KEY (id),
     KEY idx_schedule_course_date (del_flag, course_id, start_date),
     KEY idx_schedule_status (del_flag, enroll_status, start_date)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='开班计划表';
-
--- ----------------------------
--- 默认种子数据（认证课程与开班计划）
--- ----------------------------
-INSERT INTO biz_course (id, name, short_title, category, price_fen, hours_desc, audience, delivery_desc, cover_url, intro, is_home_recommend, sort_order, status, del_flag, create_by, create_time)
-VALUES
-(1, 'H3CNE 认证培训', 'H3CNE / H3CSE 认证班', 'H3C', 250000, '40课时（5天）', '网络运维与 IT 从业人员', '线下实训 · 近期开班', '', '系统讲解网络基础与路由交换核心技术，线下实训面授，真实机架实验环境，原厂认证讲师手把手带教。', 1, 1, '1', '0', 'admin', SYSDATE()),
-(2, 'H3CSE 认证培训', 'H3CSE 高级路由交换班', 'H3C', 420000, '64课时（8天）', '具备网络基础的运维与集成工程师', '线下实训 · 周末精讲', '', '深入大中型企业网络路由交换、安全与高可用架构，真机实验实战，夯实中级认证技能。', 1, 2, '1', '0', 'admin', SYSDATE()),
-(3, 'H3CPME 认证培训', 'H3CPME 项目管理认证', 'H3C', 680000, '48课时（6天）', 'IT 项目经理与售前交付骨干', '线下实训 · 近期开班', '', '聚焦网络工程项目管理与全周期交付规范，结合真实政企案例讲透交付流程与风险管控。', 0, 3, '1', '0', 'admin', SYSDATE()),
-(4, 'H3C WLAN 无线认证', 'H3C WLAN 无线规划班', 'H3C', 680000, '40课时（5天）', '企业无线网络规划与运维工程师', '线下实训 · 近期开班', '', '覆盖 Wi-Fi 6/7 园区无线网络规划、AC+AP 漫游优化、射频调优与排错实战。', 0, 4, '1', '0', 'admin', SYSDATE()),
-(5, 'H3CIE 认证培训', 'H3CIE 专家冲刺班', 'H3C', 1280000, '96课时（12天）', '资深网络架构师与高级技术专家', '线下实训 · 专家冲刺', '', '面向互联网专家级认证，提供全真 LAB 拓扑模拟、故障排错精讲与 1 对 1 考前辅导。', 0, 5, '1', '0', 'admin', SYSDATE()),
-(6, '红帽 RHCE 认证培训', '红帽 RHCE / RHCSE 认证班', 'RedHat', 380000, '48课时（6天）', 'Linux 系统运维与云计算从业者', '线下实训 · 全日制脱产', '', '紧贴企业生产环境，系统掌握 RHEL 系统管理、Ansible 自动化运维与核心服务部署。', 1, 6, '1', '0', 'admin', SYSDATE()),
-(7, '红帽 RHCSE 认证培训', '红帽 RHCSE 架构安全班', 'RedHat', 560000, '56课时（7天）', '具备 Linux 基础的系统架构与安全工程师', '线下实训 · 近期开班', '', '聚焦企业级 Linux 高级安全加固、容器平台与高可用集群运维实践。', 0, 7, '1', '0', 'admin', SYSDATE());
-
-INSERT INTO biz_course_schedule (id, course_id, schedule_name, start_date, location, capacity, enrolled_count, enroll_status, version, del_flag, create_by, create_time)
-VALUES
-(1, 1, '近期线下班', '2026-12-18', '南京软件大道实训室 A', 20, 14, 'open', 0, '0', 'admin', SYSDATE()),
-(2, 1, '下期预约班', '2027-01-12', '南京软件大道实训室 A', 20, 6, 'open', 0, '0', 'admin', SYSDATE()),
-(3, 2, '12月周末精讲班', '2026-12-21', '南京软件大道实训室 B', 16, 13, 'nearly_full', 0, '0', 'admin', SYSDATE()),
-(4, 5, 'H3CIE 专家冲刺班', '2026-12-26', '南京总部实验室 3F', 12, 9, 'nearly_full', 0, '0', 'admin', SYSDATE()),
-(5, 6, 'RHCE 全日制脱产班', '2026-12-22', '南京软件大道 Linux 实验室', 18, 11, 'open', 0, '0', 'admin', SYSDATE());
 
 -- ----------------------------
 -- 业务菜单与权限 SQL（A 模块主键分段：2000 ~ 2499）
@@ -239,3 +194,44 @@ INSERT INTO sys_menu VALUES (2022, '班期查询', 2021, 1, '', NULL, '', '', 1,
 INSERT INTO sys_menu VALUES (2023, '班期新增', 2021, 2, '', NULL, '', '', 1, 0, 'F', '0', '0', 'business:course:schedule:add', '#', 'admin', SYSDATE(), '', NULL, '');
 INSERT INTO sys_menu VALUES (2024, '班期修改', 2021, 3, '', NULL, '', '', 1, 0, 'F', '0', '0', 'business:course:schedule:edit', '#', 'admin', SYSDATE(), '', NULL, '');
 INSERT INTO sys_menu VALUES (2025, '班期删除', 2021, 4, '', NULL, '', '', 1, 0, 'F', '0', '0', 'business:course:schedule:remove', '#', 'admin', SYSDATE(), '', NULL, '');
+
+DROP TABLE IF EXISTS biz_course_category;
+DROP TABLE IF EXISTS biz_schedule_history;
+CREATE TABLE IF NOT EXISTS biz_course_category (
+    code VARCHAR(30) NOT NULL PRIMARY KEY,
+    name VARCHAR(60) NOT NULL,
+    icon_url VARCHAR(500) NOT NULL DEFAULT '',
+    sort_order INT NOT NULL DEFAULT 10,
+    status CHAR(1) NOT NULL DEFAULT '1',
+    shortcut TINYINT DEFAULT NULL COMMENT '首页快捷位 1/2，NULL 表示未分配',
+    del_flag CHAR(1) NOT NULL DEFAULT '0',
+    UNIQUE KEY uk_category_shortcut (shortcut)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+INSERT INTO biz_course_category (code,name,icon_url,sort_order,shortcut)
+SELECT 'H3C','H3C','/static/images/icons/h3c.png',1,1 FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM biz_course_category WHERE code='H3C');
+INSERT INTO biz_course_category (code,name,icon_url,sort_order,shortcut)
+SELECT 'RedHat','红帽','/static/images/icons/redhat.png',2,2 FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM biz_course_category WHERE code='RedHat');
+
+CREATE TABLE IF NOT EXISTS biz_schedule_history (
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    schedule_id BIGINT NOT NULL,
+    version INT NOT NULL,
+    arrangement JSON NOT NULL,
+    changed_by VARCHAR(64) NOT NULL,
+    changed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_schedule_version (schedule_id,version)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+INSERT INTO sys_menu SELECT 2001, '认证类别', 2000, 1, 'category', 'course/category', '', '', 1, 0, 'C', '0', '0', 'business:course:category:list', '#', 'admin', SYSDATE(), '', NULL, ''
+WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_id=2001);
+INSERT INTO sys_menu SELECT 2002, '新增类别', 2001, 2, '', NULL, '', '', 1, 0, 'F', '0', '0', 'business:course:category:add', '#', 'admin', SYSDATE(), '', NULL, ''
+WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_id=2002);
+INSERT INTO sys_menu SELECT 2003, '修改类别', 2001, 3, '', NULL, '', '', 1, 0, 'F', '0', '0', 'business:course:category:edit', '#', 'admin', SYSDATE(), '', NULL, ''
+WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_id=2003);
+INSERT INTO sys_menu SELECT 2004, '删除类别', 2001, 4, '', NULL, '', '', 1, 0, 'F', '0', '0', 'business:course:category:remove', '#', 'admin', SYSDATE(), '', NULL, ''
+WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_id=2004);
+INSERT INTO sys_menu SELECT 2026, '查看学员名单', 2021, 6, '', NULL, '', '', 1, 0, 'F', '0', '0', 'business:course:schedule:students', '#', 'admin', SYSDATE(), '', NULL, ''
+WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_id=2026);

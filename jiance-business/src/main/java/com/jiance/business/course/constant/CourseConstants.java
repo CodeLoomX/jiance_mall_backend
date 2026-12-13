@@ -19,15 +19,6 @@ public final class CourseConstants
     public static final String STATUS_OFF = "0";
     public static final String STATUS_ON = "1";
 
-    /** 课程体系分类 */
-    public static final String CATEGORY_H3C = "H3C";
-    public static final String CATEGORY_REDHAT = "RedHat";
-
-    public static final Set<String> ALLOWED_CATEGORIES = Set.of(
-        CATEGORY_H3C,
-        CATEGORY_REDHAT
-    );
-
     /** 班期招生状态 */
     public static final String ENROLL_OPEN = "open";
     public static final String ENROLL_NEARLY_FULL = "nearly_full";

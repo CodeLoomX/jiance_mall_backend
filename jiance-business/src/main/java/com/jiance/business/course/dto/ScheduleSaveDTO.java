@@ -37,14 +37,8 @@ public class ScheduleSaveDTO
     /** 计划招生限额 */
     @NotNull(message = "计划名额不能为空")
     @Min(value = 1, message = "计划名额至少为 1 人")
+    @com.fasterxml.jackson.databind.annotation.JsonDeserialize(using = StrictInteger.class)
     private Integer capacity;
-
-    /** 已报名人数（可选，默认为 0） */
-    @Min(value = 0, message = "已报名人数不能为负数")
-    private Integer enrolledCount;
-
-    /** 招生状态（可留空由系统按名额自动推导，或手动设为 closed 已截止） */
-    private String enrollStatus;
 
     public Long getId()
     {
@@ -106,23 +100,25 @@ public class ScheduleSaveDTO
         this.capacity = capacity;
     }
 
-    public Integer getEnrolledCount()
-    {
-        return enrolledCount;
-    }
 
-    public void setEnrolledCount(Integer enrolledCount)
-    {
-        this.enrolledCount = enrolledCount;
-    }
+    @com.fasterxml.jackson.databind.annotation.JsonDeserialize(using = StrictInteger.class)
+    private Integer version;
+    public Integer getVersion() { return version; }
+    public void setVersion(Integer version) { this.version = version; }
 
-    public String getEnrollStatus()
-    {
-        return enrollStatus;
-    }
 
-    public void setEnrollStatus(String enrollStatus)
-    {
-        this.enrollStatus = enrollStatus;
-    }
+    @com.fasterxml.jackson.annotation.JsonFormat(pattern = "HH:mm:ss")
+    private java.time.LocalTime startTime;
+    public java.time.LocalTime getStartTime() { return startTime; }
+    public void setStartTime(java.time.LocalTime startTime) { this.startTime = startTime; }
+
+    @com.fasterxml.jackson.annotation.JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    private java.time.LocalDateTime deadline;
+    public java.time.LocalDateTime getDeadline() { return deadline; }
+    public void setDeadline(java.time.LocalDateTime deadline) { this.deadline = deadline; }
+
+    private Boolean enrollmentOpen;
+    public Boolean getEnrollmentOpen() { return enrollmentOpen; }
+    public void setEnrollmentOpen(Boolean enrollmentOpen) { this.enrollmentOpen = enrollmentOpen; }
+
 }

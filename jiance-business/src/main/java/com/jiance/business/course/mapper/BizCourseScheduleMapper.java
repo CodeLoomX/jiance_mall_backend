@@ -26,15 +26,22 @@ public interface BizCourseScheduleMapper
     /**
      * 乐观锁占用 1 个班期名额（供后续订单模块复用）
      */
-    int incrementEnrolledWithLock(@Param("id") Long id, @Param("version") Integer version, @Param("nextStatus") String nextStatus);
+    int incrementEnrolledWithLock(@Param("id") Long id, @Param("version") Integer version, @Param("courseId") Long courseId);
 
     /**
      * 释放 1 个班期名额（供后续关单/退费模块复用）
      */
-    int decrementEnrolled(@Param("id") Long id, @Param("nextStatus") String nextStatus);
+    int decrementEnrolled(@Param("id") Long id);
 
     /**
-     * 查询某班期已报名学员名单（关联 trade_order，表未创建时由 Service 捕获优雅降级）
+     * 预留订单模块接入后的报名名单查询
      */
     List<ScheduleStudentVO> selectScheduleStudents(@Param("scheduleId") Long scheduleId);
+
+    BizCourseSchedule lockSchedule(@Param("id") Long id);
+    boolean hasOrders(@Param("id") Long id);
+    int saveHistory(@Param("id") Long id, @Param("operator") String operator);
+    List<String> conflicts(@Param("id") Long id, @Param("date") java.time.LocalDate date,
+                           @Param("location") String location);
+
 }

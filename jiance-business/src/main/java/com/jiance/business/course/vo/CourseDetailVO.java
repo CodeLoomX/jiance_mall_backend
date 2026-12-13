@@ -129,4 +129,46 @@ public class CourseDetailVO
     {
         this.schedules = schedules;
     }
+
+    private Integer totalHours;
+    public Integer getTotalHours() { return totalHours; }
+    public void setTotalHours(Integer totalHours) { this.totalHours = totalHours; }
+
+    private Integer trainingDays;
+    public Integer getTrainingDays() { return trainingDays; }
+    public void setTrainingDays(Integer trainingDays) { this.trainingDays = trainingDays; }
+
+    private String teachingMode;
+    public String getTeachingMode() { return teachingMode; }
+    public void setTeachingMode(String teachingMode) { this.teachingMode = teachingMode; }
+
+    private String classType;
+    public String getClassType() { return classType; }
+    public void setClassType(String classType) { this.classType = classType; }
+
+    private String categoryName;
+    public String getCategoryName() { return categoryName; }
+    public void setCategoryName(String categoryName) { this.categoryName = categoryName; }
+
+    private String categoryIcon;
+    public String getCategoryIcon() { return categoryIcon; }
+    public void setCategoryIcon(String categoryIcon) { this.categoryIcon = categoryIcon; }
+
+    private Boolean canEnroll;
+    public Boolean getCanEnroll() { return canEnroll; }
+    public void setCanEnroll(Boolean canEnroll) { this.canEnroll = canEnroll; }
+
+    private String unavailableReason;
+    public String getUnavailableReason() { return unavailableReason; }
+    public void setUnavailableReason(String unavailableReason) { this.unavailableReason = unavailableReason; }
+
+    private Integer remainingCount;
+    public Integer getRemainingCount() { return remainingCount; }
+    public void setRemainingCount(Integer remainingCount) { this.remainingCount = remainingCount; }
+
+    @com.fasterxml.jackson.annotation.JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    private java.time.LocalDateTime nearestDeadline;
+    public java.time.LocalDateTime getNearestDeadline() { return nearestDeadline; }
+    public void setNearestDeadline(java.time.LocalDateTime nearestDeadline) { this.nearestDeadline = nearestDeadline; }
+
 }

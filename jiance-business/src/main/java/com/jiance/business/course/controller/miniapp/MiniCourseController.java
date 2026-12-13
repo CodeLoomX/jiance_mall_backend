@@ -6,6 +6,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import com.jiance.business.course.service.BizCourseService;
+import com.jiance.business.course.service.CategoryService;
 import com.jiance.common.annotation.Anonymous;
 import com.jiance.common.core.controller.BaseController;
 import com.jiance.common.core.domain.AjaxResult;
@@ -19,12 +20,22 @@ public class MiniCourseController extends BaseController
 {
     private final BizCourseService courseService;
 
-    public MiniCourseController(BizCourseService courseService)
+    private final CategoryService categories;
+
+    @Anonymous
+    @GetMapping("/categories")
+    public AjaxResult categories()
     {
-        this.courseService = courseService;
+        return success(categories.list(true));
     }
 
-    /** 获取已上架认证课程列表（支持按 H3C / RedHat 与关键词筛选） */
+    public MiniCourseController(BizCourseService courseService, CategoryService categories)
+    {
+        this.courseService = courseService;
+        this.categories = categories;
+    }
+
+    /** 获取已上架认证课程列表（支持按类别编码与关键词筛选） */
     @Anonymous
     @GetMapping("/list")
     public AjaxResult list(

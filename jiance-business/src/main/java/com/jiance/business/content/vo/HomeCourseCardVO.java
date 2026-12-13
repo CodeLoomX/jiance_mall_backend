@@ -18,6 +18,7 @@ public class HomeCourseCardVO implements Serializable
     /** 展示用学费文案（元，保留两位小数，便于小程序直接渲染） */
     private String priceYuan;
     private String hoursDesc;
+    private String teachingMode;
     private String deliveryDesc;
     private String coverUrl;
 
@@ -91,6 +92,9 @@ public class HomeCourseCardVO implements Serializable
         this.hoursDesc = hoursDesc;
     }
 
+    public String getTeachingMode() { return teachingMode; }
+    public void setTeachingMode(String teachingMode) { this.teachingMode = teachingMode; }
+
     public String getDeliveryDesc()
     {
         return deliveryDesc;
@@ -110,4 +114,13 @@ public class HomeCourseCardVO implements Serializable
     {
         this.coverUrl = coverUrl;
     }
+
+    private String categoryName;
+    public String getCategoryName() { return categoryName; }
+    public void setCategoryName(String categoryName) { this.categoryName = categoryName; }
+
+    private String categoryIcon;
+    public String getCategoryIcon() { return categoryIcon; }
+    public void setCategoryIcon(String categoryIcon) { this.categoryIcon = categoryIcon; }
+
 }

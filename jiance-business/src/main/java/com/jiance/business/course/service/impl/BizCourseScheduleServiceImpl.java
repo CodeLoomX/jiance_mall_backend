@@ -1,9 +1,7 @@
 package com.jiance.business.course.service.impl;
 
-import java.util.Collections;
+import com.jiance.business.content.service.ContentCacheService;
 import java.util.List;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.jiance.business.course.constant.CourseConstants;
@@ -17,7 +15,6 @@ import com.jiance.business.course.mapper.BizCourseScheduleMapper;
 import com.jiance.business.course.service.BizCourseScheduleService;
 import com.jiance.business.course.vo.ScheduleStudentVO;
 import com.jiance.common.exception.ServiceException;
-import com.jiance.common.utils.StringUtils;
 
 /**
  * 开班计划服务实现
@@ -25,16 +22,17 @@ import com.jiance.common.utils.StringUtils;
 @Service
 public class BizCourseScheduleServiceImpl implements BizCourseScheduleService
 {
-    private static final Logger log = LoggerFactory.getLogger(BizCourseScheduleServiceImpl.class);
 
     private final BizCourseScheduleMapper scheduleMapper;
     private final BizCourseMapper courseMapper;
+    private final ContentCacheService cache;
 
     public BizCourseScheduleServiceImpl(
         BizCourseScheduleMapper scheduleMapper,
-        BizCourseMapper courseMapper)
+        BizCourseMapper courseMapper, ContentCacheService cache)
     {
         this.scheduleMapper = scheduleMapper;
+        this.cache = cache;
         this.courseMapper = courseMapper;
     }
 
@@ -56,72 +54,81 @@ public class BizCourseScheduleServiceImpl implements BizCourseScheduleService
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional
     public int createSchedule(ScheduleSaveDTO dto, String operator)
     {
-        BizCourse course = courseMapper.selectCourseById(dto.getCourseId());
-        if (course == null)
-        {
-            throw new ServiceException("关联的认证课程不存在");
-        }
-        int enrolled = dto.getEnrolledCount() != null ? dto.getEnrolledCount() : 0;
-        validateCapacityAndStatus(enrolled, dto.getCapacity(), dto.getEnrollStatus());
-
-        BizCourseSchedule entity = new BizCourseSchedule();
-        entity.setCourseId(dto.getCourseId());
-        entity.setScheduleName(dto.getScheduleName().trim());
-        entity.setStartDate(dto.getStartDate());
-        entity.setLocation(dto.getLocation().trim());
-        entity.setCapacity(dto.getCapacity());
-        entity.setEnrolledCount(enrolled);
-        entity.setEnrollStatus(CourseConverter.deriveEnrollStatus(enrolled, dto.getCapacity(), dto.getEnrollStatus()));
-        entity.setVersion(0);
-        entity.setDelFlag(CourseConstants.DEL_FLAG_NORMAL);
+        if (dto.getStartTime() == null) throw new ServiceException("请填写开班时刻");
+        BizCourseSchedule entity = build(dto, 0);
         entity.setCreateBy(operator);
         entity.setUpdateBy(operator);
+        cache.evictHomeInit();
         return scheduleMapper.insertSchedule(entity);
     }
 
-    @Override
-    @Transactional(rollbackFor = Exception.class)
-    public int updateSchedule(ScheduleSaveDTO dto, String operator)
+    private BizCourseSchedule build(ScheduleSaveDTO dto, int occupied)
     {
-        if (dto.getId() == null)
-        {
-            throw new ServiceException("班期 ID 不能为空");
-        }
-        BizCourseSchedule existing = getAdminScheduleById(dto.getId());
-        BizCourse course = courseMapper.selectCourseById(dto.getCourseId());
-        if (course == null)
-        {
-            throw new ServiceException("关联的认证课程不存在");
-        }
-        int enrolled = dto.getEnrolledCount() != null
-            ? dto.getEnrolledCount()
-            : (existing.getEnrolledCount() != null ? existing.getEnrolledCount() : 0);
-        validateCapacityAndStatus(enrolled, dto.getCapacity(), dto.getEnrollStatus());
-
+        if (courseMapper.lockCourse(dto.getCourseId()) == null) throw new ServiceException("课程不存在");
+        if (dto.getCapacity() < occupied) throw new ServiceException("容量不得低于当前占位 " + occupied);
+        boolean open = Boolean.TRUE.equals(dto.getEnrollmentOpen());
+        if (dto.getStartTime() == null)
+            throw new ServiceException("请填写开班时刻");
+        if (dto.getDeadline() == null)
+            throw new ServiceException("请填写报名截止时间");
+        if (!dto.getDeadline().isBefore(dto.getStartDate().atTime(dto.getStartTime())))
+            throw new ServiceException("报名截止时间必须早于开班时间");
         BizCourseSchedule entity = new BizCourseSchedule();
-        entity.setId(dto.getId());
         entity.setCourseId(dto.getCourseId());
         entity.setScheduleName(dto.getScheduleName().trim());
         entity.setStartDate(dto.getStartDate());
+        entity.setStartTime(dto.getStartTime());
+        entity.setDeadline(dto.getDeadline());
+        entity.setEnrollmentOpen(open);
         entity.setLocation(dto.getLocation().trim());
         entity.setCapacity(dto.getCapacity());
-        entity.setEnrolledCount(enrolled);
-        entity.setEnrollStatus(CourseConverter.deriveEnrollStatus(enrolled, dto.getCapacity(), dto.getEnrollStatus()));
-        entity.setUpdateBy(operator);
-        return scheduleMapper.updateSchedule(entity);
+        entity.setEnrollStatus(CourseConverter.deriveEnrollStatus(occupied, dto.getCapacity(), open ? null : "closed"));
+        return entity;
+    }
+
+    private BizCourseSchedule lock(Long id)
+    {
+        BizCourseSchedule row = scheduleMapper.lockSchedule(id);
+        if (row == null) throw new ServiceException("班期不存在");
+        return row;
+    }
+
+    private void checkEmpty(BizCourseSchedule row)
+    {
+        // 订单模块接入时同时校验 hasOrders，保护占位已释放的历史订单。
+        if (row.getEnrolledCount() > 0)
+            throw new ServiceException("班期已有占位，不可删除或更换课程");
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional
+    public int updateSchedule(ScheduleSaveDTO dto, String operator)
+    {
+        BizCourseSchedule row = lock(dto.getId());
+        String conflict = "班期名额已更新，请刷新后再保存";
+        if (!row.getVersion().equals(dto.getVersion())) throw new ServiceException(conflict);
+        if (!row.getCourseId().equals(dto.getCourseId())) checkEmpty(row);
+        if (row.getStartTime() != null && dto.getStartTime() == null) throw new ServiceException("请填写开班时刻");
+        BizCourseSchedule entity = build(dto, row.getEnrolledCount());
+        entity.setId(row.getId());
+        entity.setVersion(dto.getVersion());
+        entity.setUpdateBy(operator);
+        scheduleMapper.saveHistory(row.getId(), operator);
+        if (scheduleMapper.updateSchedule(entity) != 1) throw new ServiceException(conflict);
+        cache.evictHomeInit();
+        return 1;
+    }
+
+    @Override
+    @Transactional
     public int deleteSchedules(Long[] ids, String operator)
     {
-        if (ids == null || ids.length == 0)
-        {
-            throw new ServiceException("请选择需要删除的开班计划");
-        }
+        if (ids == null || ids.length == 0) throw new ServiceException("请先选择班期");
+        for (Long id : ids) checkEmpty(lock(id));
+        cache.evictHomeInit();
         return scheduleMapper.logicDeleteScheduleByIds(ids, operator);
     }
 
@@ -129,60 +136,43 @@ public class BizCourseScheduleServiceImpl implements BizCourseScheduleService
     public List<ScheduleStudentVO> listScheduleStudents(Long scheduleId)
     {
         getAdminScheduleById(scheduleId);
-        try
-        {
-            return scheduleMapper.selectScheduleStudents(scheduleId);
-        }
-        catch (Exception ex)
-        {
-            log.debug("Query schedule students degraded to empty list (trade_order may not exist yet): {}", ex.getMessage());
-            return Collections.emptyList();
-        }
+        throw new ServiceException("报名名单待接入");
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional
     public boolean lockSeat(Long scheduleId)
     {
-        BizCourseSchedule schedule = scheduleMapper.selectScheduleById(scheduleId);
-        if (schedule == null)
-        {
-            return false;
-        }
-        int nextEnrolled = (schedule.getEnrolledCount() != null ? schedule.getEnrolledCount() : 0) + 1;
-        if (nextEnrolled > schedule.getCapacity())
-        {
-            return false;
-        }
-        String nextStatus = CourseConverter.deriveEnrollStatus(nextEnrolled, schedule.getCapacity(), null);
-        return scheduleMapper.incrementEnrolledWithLock(scheduleId, schedule.getVersion(), nextStatus) > 0;
+        BizCourseSchedule row = scheduleMapper.lockSchedule(scheduleId);
+        return row != null && occupy(row.getCourseId(), row);
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
-    public void releaseSeat(Long scheduleId)
+    @Transactional
+    public boolean lockSeat(Long courseId, Long scheduleId)
     {
-        BizCourseSchedule schedule = scheduleMapper.selectScheduleById(scheduleId);
-        if (schedule == null)
-        {
-            return;
-        }
-        int nextEnrolled = Math.max((schedule.getEnrolledCount() != null ? schedule.getEnrolledCount() : 0) - 1, 0);
-        String explicit = CourseConstants.ENROLL_CLOSED.equals(schedule.getEnrollStatus())
-            ? CourseConstants.ENROLL_CLOSED : null;
-        String nextStatus = CourseConverter.deriveEnrollStatus(nextEnrolled, schedule.getCapacity(), explicit);
-        scheduleMapper.decrementEnrolled(scheduleId, nextStatus);
+        return occupy(courseId, scheduleMapper.lockSchedule(scheduleId));
     }
 
-    private void validateCapacityAndStatus(int enrolled, int capacity, String enrollStatus)
+    private boolean occupy(Long courseId, BizCourseSchedule row)
     {
-        if (enrolled > capacity)
-        {
-            throw new ServiceException("已报名人数不能大于计划招生名额");
-        }
-        if (StringUtils.isNotEmpty(enrollStatus) && !CourseConstants.ALLOWED_ENROLL_STATUSES.contains(enrollStatus))
-        {
-            throw new ServiceException("不支持的班期招生状态：" + enrollStatus);
-        }
+        if (row == null || !row.getCourseId().equals(courseId) || row.getUnavailableReason() != null) return false;
+        boolean success = scheduleMapper.incrementEnrolledWithLock(row.getId(), row.getVersion(), courseId) == 1;
+        if (success) cache.evictHomeInit();
+        return success;
+    }
+
+    @Override
+    @Transactional
+    public void releaseSeat(Long scheduleId)
+    {
+        if (scheduleMapper.decrementEnrolled(scheduleId) > 0) cache.evictHomeInit();
+    }
+
+    public List<String> conflicts(Long id, java.time.LocalDate date, String location)
+    {
+        if (date == null || location == null || location.isBlank())
+            throw new ServiceException("请选择开班日期并填写地点", 400);
+        return scheduleMapper.conflicts(id, date, location.trim());
     }
 }

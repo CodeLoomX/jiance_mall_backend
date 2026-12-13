@@ -97,4 +97,13 @@ public class CourseController extends BaseController
     {
         return toAjax(courseService.deleteCourses(ids, getUsername()));
     }
+
+    /** 调整课程排序（置顶 / 上移 / 下移） */
+    @PreAuthorize("@ss.hasPermi('business:course:edit')")
+    @Log(title = "认证课程调序", businessType = BusinessType.UPDATE)
+    @PutMapping("/{id}/move")
+    public AjaxResult move(@PathVariable Long id, @RequestBody java.util.Map<String, String> body)
+    {
+        return toAjax(courseService.moveCourse(id, body == null ? null : body.get("direction"), getUsername()));
+    }
 }

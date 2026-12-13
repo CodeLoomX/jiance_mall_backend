@@ -132,4 +132,23 @@ public class CourseScheduleVO
     {
         this.canEnroll = canEnroll;
     }
+
+    @com.fasterxml.jackson.annotation.JsonFormat(pattern = "HH:mm:ss")
+    private java.time.LocalTime startTime;
+    public java.time.LocalTime getStartTime() { return startTime; }
+    public void setStartTime(java.time.LocalTime startTime) { this.startTime = startTime; }
+
+    @com.fasterxml.jackson.annotation.JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    private java.time.LocalDateTime deadline;
+    public java.time.LocalDateTime getDeadline() { return deadline; }
+    public void setDeadline(java.time.LocalDateTime deadline) { this.deadline = deadline; }
+
+    private Boolean enrollmentOpen;
+    public Boolean getEnrollmentOpen() { return enrollmentOpen; }
+    public void setEnrollmentOpen(Boolean enrollmentOpen) { this.enrollmentOpen = enrollmentOpen; }
+
+    private String unavailableReason;
+    public String getUnavailableReason() { return unavailableReason; }
+    public void setUnavailableReason(String unavailableReason) { this.unavailableReason = unavailableReason; }
+
 }

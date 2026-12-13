@@ -30,11 +30,11 @@ public class CmsNotice extends BaseEntity
     private Integer isTop;
 
     /** 发布时间 */
-    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss", timezone = "Asia/Shanghai")
     private Date publishTime;
 
     /** 有效期截止时间（为空表示长期有效） */
-    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss", timezone = "Asia/Shanghai")
     private Date expireTime;
 
     /** 状态（0草稿/已撤回 1已发布） */
@@ -142,4 +142,13 @@ public class CmsNotice extends BaseEntity
     {
         this.delFlag = delFlag;
     }
+
+    private String phase;
+    public String getPhase() { return phase; }
+    public void setPhase(String phase) { this.phase = phase; }
+
+    private String categoryName;
+    public String getCategoryName() { return categoryName; }
+    public void setCategoryName(String categoryName) { this.categoryName = categoryName; }
+
 }

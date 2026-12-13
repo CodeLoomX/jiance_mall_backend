@@ -26,4 +26,8 @@ public interface BizCourseMapper
     int updateCourseStatus(@Param("id") Long id, @Param("status") String status, @Param("updateBy") String updateBy);
 
     int logicDeleteCourseByIds(@Param("ids") Long[] ids, @Param("updateBy") String updateBy);
+    BizCourse lockCourse(@Param("id") Long id);
+    List<Long> lockAllCourseIdsOrdered();
+    int updateCourseSortOrder(@Param("id") Long id, @Param("sortOrder") int sortOrder, @Param("updateBy") String updateBy);
+
 }

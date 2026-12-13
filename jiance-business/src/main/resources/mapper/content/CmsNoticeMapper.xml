@@ -7,12 +7,14 @@
     <resultMap id="CmsNoticeResult" type="com.jiance.business.content.domain.CmsNotice">
         <id     property="id"          column="id" />
         <result property="title"       column="title" />
-        <result property="category"    column="category" />
-        <result property="summary"     column="summary" />
+        <result property="category"     column="category" />
+        <result property="categoryName" column="category_name" />
+        <result property="summary"      column="summary" />
         <result property="content"     column="content" />
         <result property="isTop"       column="is_top" />
         <result property="publishTime" column="publish_time" />
         <result property="expireTime"  column="expire_time" />
+        <result property="phase" column="phase"/>
         <result property="status"      column="status" />
         <result property="delFlag"     column="del_flag" />
         <result property="createBy"    column="create_by" />
@@ -21,56 +23,63 @@
         <result property="updateTime"  column="update_time" />
     </resultMap>
 
+    <sql id="phase">
+        case when n.status!='1' or n.publish_time is null then 'draft'
+             when n.expire_time &lt;= timestampadd(hour,8,utc_timestamp()) then 'expired'
+             when n.publish_time > timestampadd(hour,8,utc_timestamp()) then 'pending'
+             else 'active' end
+    </sql>
     <sql id="selectNoticeColumns">
-        select id, title, category, summary, content, is_top,
-               publish_time, expire_time, status, del_flag,
-               create_by, create_time, update_by, update_time
-        from cms_notice
+        select n.id, n.title, n.category, coalesce(c.name, n.category) as category_name,
+               n.summary, n.content, n.is_top, <include refid="phase"/> phase,
+               n.publish_time, n.expire_time, n.status, n.del_flag,
+               n.create_by, n.create_time, n.update_by, n.update_time
+        from cms_notice n
+        left join cms_notice_category c on c.code = n.category and c.del_flag = '0'
     </sql>
 
     <select id="selectNoticeList" parameterType="com.jiance.business.content.dto.NoticeQueryDTO" resultMap="CmsNoticeResult">
         <include refid="selectNoticeColumns" />
         <where>
-            del_flag = '0'
+            n.del_flag = '0'
             <if test="title != null and title != ''">
-                and title like concat('%', #{title}, '%')
+                and n.title like concat('%', #{title}, '%')
             </if>
             <if test="category != null and category != ''">
-                and category = #{category}
+                and n.category = #{category}
             </if>
             <if test="status != null and status != ''">
-                and status = #{status}
+                and n.status = #{status}
+            </if>
+            <if test="phase != null and phase != ''">
+                and (<include refid="phase"/>)=#{phase}
             </if>
             <if test="isTop != null">
-                and is_top = #{isTop}
+                and n.is_top = #{isTop}
             </if>
         </where>
-        order by is_top desc, publish_time desc, id desc
+        order by n.is_top desc, n.publish_time desc, n.id desc
     </select>
 
     <select id="selectActiveNotices" resultMap="CmsNoticeResult">
         <include refid="selectNoticeColumns" />
-        where del_flag = '0'
-          and status = '1'
-          and (publish_time is null or publish_time &lt;= now())
-          and (expire_time is null or expire_time &gt;= now())
-        order by is_top desc, publish_time desc, id desc
-        limit #{limit}
+        where n.del_flag = '0'
+          and (<include refid="phase"/>)='active'
+        order by n.is_top desc, n.publish_time desc, n.id desc
+        <if test="limit > 0">limit #{limit}</if>
     </select>
 
     <select id="selectNoticeById" parameterType="Long" resultMap="CmsNoticeResult">
         <include refid="selectNoticeColumns" />
-        where id = #{id}
-          and del_flag = '0'
+        where n.id = #{id}
+          and n.del_flag = '0'
     </select>
 
     <select id="selectActiveNoticeById" parameterType="Long" resultMap="CmsNoticeResult">
         <include refid="selectNoticeColumns" />
-        where id = #{id}
-          and del_flag = '0'
-          and status = '1'
-          and (publish_time is null or publish_time &lt;= now())
-          and (expire_time is null or expire_time &gt;= now())
+        where n.id = #{id}
+          and n.del_flag = '0'
+          and (<include refid="phase"/>)='active'
     </select>
 
     <insert id="insertNotice" parameterType="com.jiance.business.content.domain.CmsNotice" useGeneratedKeys="true" keyProperty="id">
@@ -127,4 +136,12 @@
         </foreach>
     </update>
 
+    <select id="stats" resultType="map">
+        select count(*) total,count(if(phase='active',1,null)) active,
+               count(if(phase='active' and is_top=1,1,null)) pinned
+        from (select n.is_top,<include refid="phase"/> phase from cms_notice n where n.del_flag='0') t
+    </select>
+    <select id="lockNotice" resultMap="CmsNoticeResult">
+        <include refid="selectNoticeColumns"/> where n.del_flag='0' and n.id=#{id} for update
+    </select>
 </mapper>

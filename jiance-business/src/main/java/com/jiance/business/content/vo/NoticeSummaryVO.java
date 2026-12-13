@@ -14,10 +14,11 @@ public class NoticeSummaryVO implements Serializable
     private Long id;
     private String title;
     private String category;
+    private String categoryName;
     private String summary;
     private Integer isTop;
 
-    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss", timezone = "Asia/Shanghai")
     private Date publishTime;
 
     public Long getId()
@@ -48,6 +49,16 @@ public class NoticeSummaryVO implements Serializable
     public void setCategory(String category)
     {
         this.category = category;
+    }
+
+    public String getCategoryName()
+    {
+        return categoryName;
+    }
+
+    public void setCategoryName(String categoryName)
+    {
+        this.categoryName = categoryName;
     }
 
     public String getSummary()

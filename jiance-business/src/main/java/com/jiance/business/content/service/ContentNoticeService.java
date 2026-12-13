@@ -35,4 +35,8 @@ public interface ContentNoticeService
 
     /** 批量逻辑删除公告 */
     int deleteNotices(Long[] ids, String operator);
+
+    java.util.Map<String, Object> stats();
+    List<com.jiance.business.content.domain.CmsNotice> activePage();
+
 }

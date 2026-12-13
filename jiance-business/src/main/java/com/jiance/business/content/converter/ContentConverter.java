@@ -36,7 +36,7 @@ public final class ContentConverter
     {
         CmsBanner banner = new CmsBanner();
         banner.setId(dto.getId());
-        banner.setTitle(dto.getTitle().trim());
+        banner.setTitle(defaultEmpty(dto.getTitle()));
         banner.setSubtitle(defaultEmpty(dto.getSubtitle()));
         banner.setBadgeText(defaultEmpty(dto.getBadgeText()));
         banner.setImageUrl(dto.getImageUrl().trim());
@@ -106,6 +106,7 @@ public final class ContentConverter
         vo.setId(notice.getId());
         vo.setTitle(notice.getTitle());
         vo.setCategory(notice.getCategory());
+        vo.setCategoryName(notice.getCategoryName());
         vo.setSummary(notice.getSummary());
         vo.setIsTop(notice.getIsTop());
         vo.setPublishTime(notice.getPublishTime());
@@ -127,6 +128,7 @@ public final class ContentConverter
         vo.setId(notice.getId());
         vo.setTitle(notice.getTitle());
         vo.setCategory(notice.getCategory());
+        vo.setCategoryName(notice.getCategoryName());
         vo.setSummary(notice.getSummary());
         vo.setContent(notice.getContent());
         vo.setIsTop(notice.getIsTop());
