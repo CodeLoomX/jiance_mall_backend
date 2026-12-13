@@ -1,7 +1,9 @@
 package com.jiance.business.course.service.impl;
 
-import java.util.Collections;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.jiance.business.content.service.ContentCacheService;
@@ -134,7 +136,7 @@ public class BizCourseServiceImpl implements BizCourseService
     @Transactional(rollbackFor = Exception.class)
     public int moveCourse(Long id, String direction, String operator)
     {
-        List<Long> ordered = new java.util.ArrayList<>(courseMapper.lockAllCourseIdsOrdered());
+        List<Long> ordered = new ArrayList<>(courseMapper.lockAllCourseIdsOrdered());
         int idx = ordered.indexOf(id);
         if (idx < 0) throw new ServiceException("认证课程不存在");
         int target = switch (direction == null ? "" : direction)
@@ -172,7 +174,7 @@ public class BizCourseServiceImpl implements BizCourseService
         String normalizedCategory = StringUtils.trimToNull(category);
         return courseMapper.selectPublishedCourseList(normalizedCategory, StringUtils.trimToNull(keyword)).stream()
             .map(c -> CourseConverter.toCourseCardVO(c, c.getSchedules().stream()
-                .min(java.util.Comparator.comparingInt(CourseConverter::rank)).orElse(null)))
+                .min(Comparator.comparingInt(CourseConverter::rank)).orElse(null)))
             .toList();
     }
 
@@ -207,7 +209,7 @@ public class BizCourseServiceImpl implements BizCourseService
         Integer days = dto.getTrainingDays();
         if (hours == null || hours < 1 || (days != null && days < 1))
             throw new ServiceException("总课时和培训天数须为正整数，天数可留空");
-        if (dto.getTeachingMode() == null || !java.util.Set.of("线下实训", "在线直播", "混合授课").contains(dto.getTeachingMode()))
+        if (dto.getTeachingMode() == null || !Set.of("线下实训", "在线直播", "混合授课").contains(dto.getTeachingMode()))
             throw new ServiceException("请选择授课方式");
         if (StringUtils.length(dto.getClassType()) > 60) throw new ServiceException("班型不能超过60字");
         entity.setTotalHours(hours);

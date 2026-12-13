@@ -1,12 +1,11 @@
 package com.jiance.business.course.service.impl;
 
-import com.jiance.business.content.service.ContentCacheService;
+import java.time.LocalDate;
 import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import com.jiance.business.course.constant.CourseConstants;
+import com.jiance.business.content.service.ContentCacheService;
 import com.jiance.business.course.converter.CourseConverter;
-import com.jiance.business.course.domain.BizCourse;
 import com.jiance.business.course.domain.BizCourseSchedule;
 import com.jiance.business.course.dto.ScheduleQueryDTO;
 import com.jiance.business.course.dto.ScheduleSaveDTO;
@@ -57,7 +56,6 @@ public class BizCourseScheduleServiceImpl implements BizCourseScheduleService
     @Transactional
     public int createSchedule(ScheduleSaveDTO dto, String operator)
     {
-        if (dto.getStartTime() == null) throw new ServiceException("请填写开班时刻");
         BizCourseSchedule entity = build(dto, 0);
         entity.setCreateBy(operator);
         entity.setUpdateBy(operator);
@@ -111,7 +109,6 @@ public class BizCourseScheduleServiceImpl implements BizCourseScheduleService
         String conflict = "班期名额已更新，请刷新后再保存";
         if (!row.getVersion().equals(dto.getVersion())) throw new ServiceException(conflict);
         if (!row.getCourseId().equals(dto.getCourseId())) checkEmpty(row);
-        if (row.getStartTime() != null && dto.getStartTime() == null) throw new ServiceException("请填写开班时刻");
         BizCourseSchedule entity = build(dto, row.getEnrolledCount());
         entity.setId(row.getId());
         entity.setVersion(dto.getVersion());
@@ -169,7 +166,8 @@ public class BizCourseScheduleServiceImpl implements BizCourseScheduleService
         if (scheduleMapper.decrementEnrolled(scheduleId) > 0) cache.evictHomeInit();
     }
 
-    public List<String> conflicts(Long id, java.time.LocalDate date, String location)
+    @Override
+    public List<String> conflicts(Long id, LocalDate date, String location)
     {
         if (date == null || location == null || location.isBlank())
             throw new ServiceException("请选择开班日期并填写地点", 400);
