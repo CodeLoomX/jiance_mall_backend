@@ -50,21 +50,40 @@
         order by sort_order asc, id asc
     </select>
 
-    <select id="selectPublishedCourseList" resultMap="BizCourseResult">
-        <include refid="selectCourseColumns" />
-        where del_flag = '0'
-          and status = '1'
+    <resultMap id="PublishedCourseResult" type="com.jiance.business.course.domain.PublishedCourse"
+               extends="BizCourseResult">
+        <collection property="schedules" columnPrefix="s_" notNullColumn="id"
+                    resultMap="com.jiance.business.course.mapper.BizCourseScheduleMapper.BizCourseScheduleResult" />
+    </resultMap>
+
+    <sql id="publishedCourseColumns">
+        c.id, c.name, c.short_title, c.category, c.price_fen, c.hours_desc, c.audience,
+        c.delivery_desc, c.cover_url, c.intro, c.is_home_recommend,
+        s.id as s_id, s.schedule_name as s_schedule_name, s.start_date as s_start_date
+    </sql>
+
+    <select id="selectPublishedCourseList" resultMap="PublishedCourseResult">
+        select <include refid="publishedCourseColumns" />
+        from biz_course c
+        left join biz_course_schedule s on s.id = (
+            select n.id from biz_course_schedule n
+            where n.course_id = c.id and n.del_flag = '0'
+              and n.enroll_status in ('open', 'nearly_full')
+            order by n.start_date, n.id
+            limit 1
+        )
+        where c.del_flag = '0' and c.status = '1'
         <if test="category != null and category != ''">
-            and category = #{category}
+            and c.category = #{category}
         </if>
         <if test="keyword != null and keyword != ''">
             and (
-                name like concat('%', #{keyword}, '%')
-                or short_title like concat('%', #{keyword}, '%')
-                or audience like concat('%', #{keyword}, '%')
+                c.name like concat('%', #{keyword}, '%')
+                or c.short_title like concat('%', #{keyword}, '%')
+                or c.audience like concat('%', #{keyword}, '%')
             )
         </if>
-        order by sort_order asc, id asc
+        order by c.sort_order asc, c.id asc
     </select>
 
     <select id="selectCourseById" resultMap="BizCourseResult">
@@ -72,9 +91,15 @@
         where id = #{id} and del_flag = '0'
     </select>
 
-    <select id="selectPublishedCourseById" resultMap="BizCourseResult">
-        <include refid="selectCourseColumns" />
-        where id = #{id} and del_flag = '0' and status = '1'
+    <select id="selectPublishedCourseById" resultMap="PublishedCourseResult">
+        select <include refid="publishedCourseColumns" />,
+               s.course_id as s_course_id, c.name as s_course_name, s.location as s_location,
+               s.capacity as s_capacity, s.enrolled_count as s_enrolled_count, s.enroll_status as s_enroll_status
+        from biz_course c
+        left join biz_course_schedule s on s.course_id = c.id
+            and s.del_flag = '0' and s.enroll_status != 'closed'
+        where c.id = #{id} and c.del_flag = '0' and c.status = '1'
+        order by s.start_date, s.id
     </select>
 
     <insert id="insertCourse" parameterType="com.jiance.business.course.domain.BizCourse" useGeneratedKeys="true" keyProperty="id">

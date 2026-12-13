@@ -59,25 +59,6 @@
         order by s.start_date asc, s.id asc
     </select>
 
-    <select id="selectSchedulesByCourseId" resultMap="BizCourseScheduleResult">
-        <include refid="selectScheduleColumns" />
-        where s.del_flag = '0'
-          and s.course_id = #{courseId}
-          and s.enroll_status != 'closed'
-        order by s.start_date asc, s.id asc
-    </select>
-
-    <select id="selectNearestSchedulesByCourseIds" resultMap="BizCourseScheduleResult">
-        <include refid="selectScheduleColumns" />
-        where s.del_flag = '0'
-          and s.enroll_status in ('open', 'nearly_full')
-          and s.course_id in
-        <foreach collection="courseIds" item="cid" open="(" separator="," close=")">
-            #{cid}
-        </foreach>
-        order by s.start_date asc, s.id asc
-    </select>
-
     <select id="selectScheduleById" resultMap="BizCourseScheduleResult">
         <include refid="selectScheduleColumns" />
         where s.id = #{id} and s.del_flag = '0'

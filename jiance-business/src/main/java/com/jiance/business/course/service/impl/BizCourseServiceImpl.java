@@ -1,17 +1,14 @@
 package com.jiance.business.course.service.impl;
 
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.jiance.business.content.service.ContentCacheService;
 import com.jiance.business.course.constant.CourseConstants;
 import com.jiance.business.course.converter.CourseConverter;
 import com.jiance.business.course.domain.BizCourse;
-import com.jiance.business.course.domain.BizCourseSchedule;
+import com.jiance.business.course.domain.PublishedCourse;
 import com.jiance.business.course.dto.CourseQueryDTO;
 import com.jiance.business.course.dto.CourseSaveDTO;
 import com.jiance.business.course.mapper.BizCourseMapper;
@@ -132,33 +129,20 @@ public class BizCourseServiceImpl implements BizCourseService
         {
             return Collections.emptyList();
         }
-        List<BizCourse> courses = courseMapper.selectPublishedCourseList(normalizedCategory, StringUtils.trimToNull(keyword));
-        if (courses.isEmpty())
-        {
-            return Collections.emptyList();
-        }
-        List<Long> courseIds = courses.stream().map(BizCourse::getId).collect(Collectors.toList());
-        List<BizCourseSchedule> nearestList = scheduleMapper.selectNearestSchedulesByCourseIds(courseIds);
-        Map<Long, BizCourseSchedule> nearestMap = new HashMap<>();
-        for (BizCourseSchedule schedule : nearestList)
-        {
-            nearestMap.putIfAbsent(schedule.getCourseId(), schedule);
-        }
-        return courses.stream()
-            .map(c -> CourseConverter.toCourseCardVO(c, nearestMap.get(c.getId())))
-            .collect(Collectors.toList());
+        return courseMapper.selectPublishedCourseList(normalizedCategory, StringUtils.trimToNull(keyword)).stream()
+            .map(c -> CourseConverter.toCourseCardVO(c, c.getSchedules().isEmpty() ? null : c.getSchedules().get(0)))
+            .toList();
     }
 
     @Override
     public CourseDetailVO getMiniappCourseDetail(Long id)
     {
-        BizCourse course = courseMapper.selectPublishedCourseById(id);
+        PublishedCourse course = courseMapper.selectPublishedCourseById(id);
         if (course == null)
         {
             throw new ServiceException("课程不存在或已下架");
         }
-        List<BizCourseSchedule> schedules = scheduleMapper.selectSchedulesByCourseId(id);
-        return CourseConverter.toCourseDetailVO(course, schedules);
+        return CourseConverter.toCourseDetailVO(course, course.getSchedules());
     }
 
     private void validateCategory(String category)

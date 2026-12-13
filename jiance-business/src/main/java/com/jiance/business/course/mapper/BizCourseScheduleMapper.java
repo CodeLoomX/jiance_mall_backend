@@ -13,10 +13,6 @@ public interface BizCourseScheduleMapper
 {
     List<BizCourseSchedule> selectScheduleList(ScheduleQueryDTO query);
 
-    List<BizCourseSchedule> selectSchedulesByCourseId(@Param("courseId") Long courseId);
-
-    List<BizCourseSchedule> selectNearestSchedulesByCourseIds(@Param("courseIds") List<Long> courseIds);
-
     BizCourseSchedule selectScheduleById(@Param("id") Long id);
 
     int insertSchedule(BizCourseSchedule schedule);
