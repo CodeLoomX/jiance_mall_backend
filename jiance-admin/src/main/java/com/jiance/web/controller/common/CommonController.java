@@ -16,7 +16,7 @@ import org.springframework.web.multipart.MultipartFile;
 import com.jiance.common.config.JianceConfig;
 import com.jiance.common.core.domain.AjaxResult;
 import com.jiance.common.utils.StringUtils;
-import com.jiance.common.utils.file.FileUploadUtils;
+import com.jiance.business.storage.ImageStorage;
 import com.jiance.common.utils.file.FileUtils;
 import com.jiance.framework.config.ServerConfig;
 
@@ -33,6 +33,9 @@ public class CommonController
 
     @Autowired
     private ServerConfig serverConfig;
+
+    @Autowired
+    private ImageStorage images;
 
     private static final String FILE_DELIMITER = ",";
 
@@ -76,10 +79,8 @@ public class CommonController
     {
         try
         {
-            // 上传文件路径
-            String filePath = JianceConfig.getUploadPath();
             // 上传并返回新文件名称
-            String fileName = FileUploadUtils.upload(filePath, file);
+            String fileName = images.upload(file, false);
             String url = serverConfig.getUrl() + fileName;
             AjaxResult ajax = AjaxResult.success();
             ajax.put("url", url);
@@ -102,8 +103,6 @@ public class CommonController
     {
         try
         {
-            // 上传文件路径
-            String filePath = JianceConfig.getUploadPath();
             List<String> urls = new ArrayList<String>();
             List<String> fileNames = new ArrayList<String>();
             List<String> newFileNames = new ArrayList<String>();
@@ -111,7 +110,7 @@ public class CommonController
             for (MultipartFile file : files)
             {
                 // 上传并返回新文件名称
-                String fileName = FileUploadUtils.upload(filePath, file);
+                String fileName = images.upload(file, false);
                 String url = serverConfig.getUrl() + fileName;
                 urls.add(url);
                 fileNames.add(fileName);

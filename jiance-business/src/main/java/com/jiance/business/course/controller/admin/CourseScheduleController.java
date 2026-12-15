@@ -1,6 +1,9 @@
 package com.jiance.business.course.controller.admin;
 
 import java.util.List;
+import com.jiance.business.report.BusinessSheet;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -59,6 +62,22 @@ public class CourseScheduleController extends BaseController
     public AjaxResult listStudents(@PathVariable Long id)
     {
         return success(scheduleService.listScheduleStudents(id));
+    }
+
+    @PreAuthorize("@ss.hasPermi('business:course:schedule:students') and @ss.hasPermi('business:course:schedule:export')")
+    @Log(title="导出学员名单",businessType=BusinessType.EXPORT,isSaveRequestData=false)
+    @PostMapping("/{id}/students/export")
+    public void export(@PathVariable Long id,HttpServletResponse response) throws IOException {
+        var plan=scheduleService.getAdminScheduleById(id);
+        try (var sheet=new BusinessSheet("学员名单","课程","班期","开班时间","学员","联系电话","订单号","渠道","状态","备注")) {
+            for (var student:scheduleService.listScheduleStudents(id)) {
+                sheet.append(plan.getCourseName(),plan.getScheduleName(),plan.getStartDate()+
+                    (plan.getStartTime()==null ? "" : " "+plan.getStartTime()),student.getStudentName(),
+                    student.getStudentPhone(),student.getOrderNo(),BusinessSheet.label(student.getPayMethod()),
+                    BusinessSheet.label(student.getOrderStatus()),student.getBuyerRemark());
+            }
+            sheet.write(response);
+        }
     }
 
     /** 新增开班计划 */

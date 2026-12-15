@@ -20,9 +20,8 @@ import com.jiance.common.enums.BusinessType;
 import com.jiance.common.utils.DateUtils;
 import com.jiance.common.utils.SecurityUtils;
 import com.jiance.common.utils.StringUtils;
-import com.jiance.common.utils.file.FileUploadUtils;
+import com.jiance.business.storage.ImageStorage;
 import com.jiance.common.utils.file.FileUtils;
-import com.jiance.common.utils.file.MimeTypeUtils;
 import com.jiance.framework.web.service.TokenService;
 import com.jiance.system.service.ISysUserService;
 
@@ -40,6 +39,9 @@ public class SysProfileController extends BaseController
 
     @Autowired
     private TokenService tokenService;
+
+    @Autowired
+    private ImageStorage images;
 
     /**
      * 个人信息
@@ -128,11 +130,11 @@ public class SysProfileController extends BaseController
         if (!file.isEmpty())
         {
             LoginUser loginUser = getLoginUser();
-            String avatar = FileUploadUtils.upload(JianceConfig.getAvatarPath(), file, MimeTypeUtils.IMAGE_EXTENSION, true);
+            String avatar = images.upload(file, true);
             if (userService.updateUserAvatar(loginUser.getUserId(), avatar))
             {
                 String oldAvatar = loginUser.getUser().getAvatar();
-                if (StringUtils.isNotEmpty(oldAvatar) && FileUtils.checkAllowDownload(oldAvatar))
+                if (StringUtils.isNotEmpty(oldAvatar) && oldAvatar.startsWith("/profile/avatar/") && FileUtils.checkAllowDownload(oldAvatar))
                 {
                     FileUtils.deleteFile(JianceConfig.getProfile() + FileUtils.stripPrefix(oldAvatar));
                 }

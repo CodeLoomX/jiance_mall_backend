@@ -9,6 +9,10 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 public class ScheduleStudentVO
 {
     private String orderNo;
+    private String payMethod;
+
+    public String getPayMethod() { return payMethod; }
+    public void setPayMethod(String payMethod) { this.payMethod = payMethod; }
     private String studentName;
     private String studentPhone;
     private String orderStatus;

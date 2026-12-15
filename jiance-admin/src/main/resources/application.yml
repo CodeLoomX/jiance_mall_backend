@@ -12,6 +12,14 @@ jiance:
   addressEnabled: false
   # 验证码类型 math 数字计算 char 字符验证
   captchaType: math
+  eos:
+    enabled: ${JIANCE_EOS_ENABLED:false}
+    endpoint: ${JIANCE_EOS_ENDPOINT:}
+    region: ${JIANCE_EOS_REGION:}
+    bucket: ${JIANCE_EOS_BUCKET:}
+    access-key: ${JIANCE_EOS_ACCESS_KEY:}
+    secret-key: ${JIANCE_EOS_SECRET_KEY:}
+    virtual-host: ${JIANCE_EOS_VIRTUAL_HOST:false}
 
 # 开发环境配置
 server:

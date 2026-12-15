@@ -121,6 +121,18 @@ public class TradeData {
         }
     }
 
+    public void scan(String fields, String from, Filter filter, String order,
+                     java.util.function.Consumer<Map<String,Object>> consumer) {
+        String sql="select "+fields+" from "+from+filter.clauses+" order by "+order;
+        jdbc.query(connection -> {
+            var stmt=connection.prepareStatement(sql,ResultSet.TYPE_FORWARD_ONLY,ResultSet.CONCUR_READ_ONLY);
+            // MySQL Connector/J 逐行读取，批量导出不将整个结果集加载到内存。
+            stmt.setFetchSize(Integer.MIN_VALUE);
+            for (int i=0; i<filter.values.size(); i++) stmt.setObject(i+1,filter.values.get(i));
+            return stmt;
+        },(org.springframework.jdbc.core.RowCallbackHandler)rs -> consumer.accept(row(rs,0)));
+    }
+
     public AjaxResult page(String fields, String from, Filter filter, String order, int page, int size) {
         size = Math.min(Math.max(size,1),100);
         String query = " from " + from + filter.clauses;

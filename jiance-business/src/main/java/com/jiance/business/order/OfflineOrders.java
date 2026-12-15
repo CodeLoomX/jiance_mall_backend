@@ -1,0 +1,248 @@
+package com.jiance.business.order;
+
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONObject;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import com.jiance.business.content.service.ContentCacheService;
+import com.jiance.business.course.dto.StrictInteger;
+import com.jiance.business.course.mapper.BizCourseMapper;
+import com.jiance.business.course.mapper.BizCourseScheduleMapper;
+import com.jiance.business.customer.Contact;
+import com.jiance.business.product.ProductService;
+import com.jiance.common.exception.ServiceException;
+import com.jiance.common.utils.SecurityUtils;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.*;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import static com.jiance.business.order.TradeData.*;
+
+@Service
+public class OfflineOrders {
+    public record Entry(String requestKey, String type, Long itemId, Long scheduleId, Integer version,
+        Integer scheduleVersion, Long memberId, Integer profileVersion, String name, String phone,
+        @JsonDeserialize(using=StrictInteger.class) Integer amountFen, String receivedAt, String remark,
+        Long inquiryId, boolean counted) {}
+    private record Sale(String name, int version, String scheduleName, Object date, Object time, String location,
+                        String teachingMode, JSONObject snapshot) {}
+    private static final String LEGACY = """
+        (s.enrolled_count - (select count(*) from trade_order t where t.schedule_id=s.id and t.seat_status='confirmed'
+        and t.pay_method<>'mock' and t.del_flag='0'))
+        """;
+    private final TradeData db;
+    private final BizCourseMapper courses;
+    private final BizCourseScheduleMapper schedules;
+    private final ProductService products;
+    private final ContentCacheService cache;
+
+    public OfflineOrders(TradeData db, BizCourseMapper courses, BizCourseScheduleMapper schedules,
+                         ProductService products, ContentCacheService cache) {
+        this.db=db;
+        this.courses=courses;
+        this.schedules=schedules;
+        this.products=products;
+        this.cache=cache;
+    }
+
+    public List<Map<String,Object>> options(String type, String keyword, Long itemId) {
+        String term = "%" + clean(keyword,100) + "%";
+        if ("product".equals(type)) {
+            return db.list("""
+                select id item_id,name,price_fen,price_label,sale_version version from biz_product
+                where status='1' and del_flag='0' and name like ? and (? is null or id=?)
+                order by sort_order,id desc limit 50
+                """,term,itemId,itemId);
+        }
+        if (!"course".equals(type)) throw new ServiceException("请选择项目类型",400);
+        return db.list("""
+            select c.id item_id,c.name,c.price_fen,c.sale_version version,s.sale_version schedule_version,
+              s.id schedule_id,s.schedule_name,s.start_date,s.start_time,s.location,
+              s.capacity-s.mock_count-s.enrolled_count remaining,
+              (s.enrollment_open=1 and s.deadline>timestampadd(hour,8,utc_timestamp()) and timestamp(s.start_date,s.start_time)>timestampadd(hour,8,utc_timestamp())
+                and s.capacity>s.mock_count+s.enrolled_count) available,
+            """ + LEGACY + """
+              unmatched from biz_course_schedule s join biz_course c on c.id=s.course_id
+              join biz_course_category k on c.category=k.code
+            where c.status='1' and k.status='1' and c.del_flag='0' and k.del_flag='0' and s.del_flag='0'
+              and (c.name like ? or s.schedule_name like ? or s.location like ?) and (? is null or c.id=?)
+            having available=1 or unmatched>0
+            order by available desc, s.start_date>=curdate() desc, s.start_date,s.id limit 100
+            """,term,term,term,itemId,itemId);
+    }
+
+    static LocalDateTime received(String value, LocalDateTime now) {
+        if (value==null || value.isBlank()) return now;
+        try {
+            LocalDateTime at=LocalDateTime.parse(value.replace(' ','T'));
+            if (at.isAfter(now) || at.getYear()<1000) throw new ServiceException("收款时间不能晚于现在",400);
+            return at;
+        } catch (java.time.DateTimeException e) {
+            throw new ServiceException("请选择有效的收款时间",400);
+        }
+    }
+
+    private Sale load(Entry body, Contact contact) {
+        if ("product".equals(body.type())) {
+            if (body.counted() || body.scheduleId()!=null) throw new ServiceException("商品无需选择班期",400);
+            var product=products.detail(body.itemId(),false,true);
+            var snapshot=new JSONObject();
+            for (String key: List.of("specs","unit","deliveryDesc")) snapshot.put(key,product.get(key));
+            if (Objects.toString(snapshot.get("unit"),"").isBlank()) snapshot.put("unit","份");
+            return new Sale((String)product.get("name"),(int)number(product,"saleVersion"),null,null,null,null,null,snapshot);
+        }
+        if (!"course".equals(body.type()) || body.scheduleId()==null) throw new ServiceException("请选择课程班期",400);
+        var course=courses.lockCourse(body.itemId());
+        if (course==null || !"1".equals(course.getStatus())) throw new ServiceException("该课程已下架",409);
+        var plan=schedules.lockSchedule(body.scheduleId());
+        if (plan==null || !body.itemId().equals(plan.getCourseId()) || !Objects.equals(plan.getSaleVersion(),body.scheduleVersion()))
+            throw new ServiceException("班期已变化，请重新选择",409);
+        if (plan.getUnavailableReason()!=null && (!body.counted() || "课程已下架".equals(plan.getUnavailableReason())))
+            throw new ServiceException(plan.getUnavailableReason(),409);
+        if (db.one("""
+            select id from trade_order where schedule_id=? and seat_status in ('held','confirmed')
+            and del_flag='0' and (member_id=? or (student_phone=? and student_name=?)) limit 1 for update
+            """,body.scheduleId(),body.memberId(),contact.phone(),contact.name())!=null)
+            throw new ServiceException("该学员已在本班期报名",409);
+        if (body.counted()) {
+            if (db.count("select " + LEGACY + " from biz_course_schedule s where s.id=?",body.scheduleId())<=0)
+                throw new ServiceException("该班期没有待补录的原有名额",409);
+        } else {
+            int used=db.update("""
+                update biz_course_schedule set enrolled_count=enrolled_count+1,version=version+1
+                where id=? and enrollment_open=1 and del_flag='0' and enrolled_count+mock_count<capacity
+                and deadline>timestampadd(hour,8,utc_timestamp()) and timestamp(start_date,start_time)>timestampadd(hour,8,utc_timestamp())
+                """,body.scheduleId());
+            if (used!=1) throw new ServiceException("班期已截止或已满，请重新选择",409);
+        }
+        var snapshot=new JSONObject();
+        snapshot.put("category",course.getCategory());
+        snapshot.put("hours",course.getHoursDesc());
+        snapshot.put("counted",body.counted());
+        return new Sale(course.getName(),course.getSaleVersion(),plan.getScheduleName(),plan.getStartDate(),plan.getStartTime(),
+            plan.getLocation(),course.getTeachingMode(),snapshot);
+    }
+
+    private Map<String,Object> original(String no, Entry request, boolean lock) {
+        var row=db.one("select id,order_no,member_id,biz_type,course_id,product_id,schedule_id,paid_fen,pay_status,source_inquiry_id,student_phone,student_name from trade_order where order_no=?"+
+            (lock?" for update":""),no);
+        if (row==null) return null;
+        if (!"paid".equals(row.get("payStatus"))) throw new ServiceException("该订单已结束，请刷新列表",409);
+        if (request.memberId()==null && request.inquiryId()==null) {
+            Contact contact=new Contact(request.name(),request.phone());
+            if (!contact.name().equals(row.get("studentName")) || !contact.phone().equals(row.get("studentPhone")))
+                throw new ServiceException("该补录已保存，请另建订单",409);
+        }
+        if (!Objects.equals(row.get("sourceInquiryId"),request.inquiryId()) ||
+            !Objects.equals(row.get("memberId"),request.memberId()) || !request.type().equals(row.get("bizType")) ||
+            !Objects.equals(request.itemId(),row.get(request.type().equals("course")?"courseId":"productId")) ||
+            !Objects.equals(row.get("scheduleId"),request.scheduleId()) || !Objects.equals(row.get("paidFen"),request.amountFen()))
+            throw new ServiceException("本次补录已保存，请刷新订单列表",409);
+        return Map.of("id",row.get("id"),"orderNo",no);
+    }
+
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+    public Map<String,Object> create(Entry body, String actor) {
+        String key=required(body.requestKey(),64,"请求编号");
+        if (body.itemId()==null || body.type()==null) throw new ServiceException("请选择成交项目",400);
+        if (body.amountFen()==null || body.amountFen()<=0) throw new ServiceException("请填写实收金额",400);
+        String no="L"+UUID.nameUUIDFromBytes((actor+":"+key).getBytes(StandardCharsets.UTF_8)).toString().replace("-","");
+        var existing=original(no,body,false);
+        if (existing!=null) return existing;
+        var time=received(body.receivedAt(),LocalDateTime.now(ZoneId.of("Asia/Shanghai")).withNano(0));
+        String name=body.name(), phone=body.phone();
+        int profileVersion=0;
+        if (body.memberId()!=null) {
+            var member=db.one("select real_name,phone,profile_version from trade_member where id=? and del_flag='0' and status='1' for update",body.memberId());
+            if (member==null) throw new ServiceException("用户不存在或已停用",409);
+            profileVersion=(int)number(member,"profileVersion");
+            if (body.inquiryId()==null) {
+                if (!SecurityUtils.hasPermi("business:customer:list")) throw new ServiceException("没有关联用户权限",403);
+                if (!Objects.equals(body.profileVersion(),profileVersion)) throw new ServiceException("用户资料已变化，请重新选择",409);
+                if (!Objects.toString(member.get("realName"),"").isBlank()) name=(String)member.get("realName");
+                if (!Objects.toString(member.get("phone"),"").isBlank()) phone=(String)member.get("phone");
+            }
+        }
+        if (body.inquiryId()!=null) {
+            if (!SecurityUtils.hasPermi("business:order:query") || !SecurityUtils.hasPermi("business:order:follow"))
+                throw new ServiceException("没有办理意向权限",403);
+            var inquiry=db.one("select * from trade_inquiry where id=? for update",body.inquiryId());
+            if (inquiry==null || !body.type().equals(inquiry.get("kind")) || !body.itemId().equals(inquiry.get("itemId"))
+                || !Objects.equals(body.memberId(),inquiry.get("memberId"))) throw new ServiceException("请重新选择意向记录",409);
+            if ("closed".equals(inquiry.get("status"))) {
+                var retry=original(no,body,true);
+                if (retry!=null) return retry;
+                throw new ServiceException("该意向已处理，请刷新",409);
+            }
+            name=(String)inquiry.get("name");
+            phone=(String)inquiry.get("phone");
+        }
+        Contact contact=new Contact(name,phone);
+        contact.requireBoth();
+        var sale=load(body,contact);
+        if (!Objects.equals(body.version(),sale.version())) throw new ServiceException("项目信息已变化，请重新选择",409);
+        boolean course="course".equals(body.type());
+        try {
+            db.update("""
+                insert into trade_order(order_no,member_id,request_key,source_inquiry_id,biz_type,course_id,schedule_id,product_id,
+                item_name,schedule_name,start_date,start_time,location,teaching_mode,snapshot,sale_version,student_name,student_phone,
+                contact_version,confirmed_at,buyer_remark,amount_fen,paid_fen,pay_method,pay_status,order_status,seat_status,expire_time,pay_time)
+                values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,now(),?,?,?,'offline','paid',?,?,?,?)
+                """,no,body.memberId(),no,body.inquiryId(),body.type(),course?body.itemId():null,body.scheduleId(),course?null:body.itemId(),
+                sale.name(),sale.scheduleName(),sale.date(),sale.time(),sale.location(),sale.teachingMode(),sale.snapshot().toJSONString(),
+                sale.version(),contact.name(),contact.phone(),profileVersion,clean(body.remark(),300),body.amountFen(),body.amountFen(),
+                course?"pending_confirm":"pending_delivery",course?"confirmed":"none",time,time);
+        } catch (org.springframework.dao.DuplicateKeyException ex) {
+            throw new ServiceException("该记录已补录，请刷新订单列表",409);
+        }
+        long id=db.count("select id from trade_order where order_no=?",no);
+        db.event("order",id,body.memberId(),actor,"线下补录",body.counted()?"使用已统计名额":sale.name());
+        if (body.inquiryId()!=null) {
+            db.update("update trade_inquiry set status='closed' where id=?",body.inquiryId());
+            db.event("inquiry",body.inquiryId(),body.memberId(),actor,"线下成交",no);
+        }
+        if (course) cache.evictHomeInit();
+        return Map.of("id",id,"orderNo",no);
+    }
+
+    @Transactional
+    public void close(long id, String reason, String actor, boolean refunded) {
+        String note=required(reason,300,refunded?"退款原因":"撤销原因");
+        var info=db.one("select schedule_id,source_inquiry_id from trade_order where id=?",id);
+        if (info==null) throw new ServiceException("订单不存在",404);
+        Long source=(Long)info.get("sourceInquiryId");
+        if (source!=null) db.one("select id from trade_inquiry where id=? for update",source);
+        if (info.get("scheduleId")!=null) db.one("select id from biz_course_schedule where id=? for update",info.get("scheduleId"));
+        var order=db.one("select * from trade_order where id=? for update",id);
+        if (!"offline".equals(order.get("payMethod")) || !"paid".equals(order.get("payStatus")) ||
+            !Set.of("pending_confirm","pending_delivery","scheduled").contains(order.get("orderStatus")))
+            throw new ServiceException("只能处理未完成的线下订单",409);
+        if (order.get("scheduleId")!=null) {
+            // 原有席位误录时退回待补名单，学员实际退班时才减少已占数。
+            if ((refunded || !JSON.parseObject(order.get("snapshot").toString()).getBooleanValue("counted"))
+                && db.update("update biz_course_schedule set enrolled_count=enrolled_count-1,version=version+1 where id=? and enrolled_count>0",order.get("scheduleId"))!=1)
+                throw new ServiceException("名额记录异常，请核对",409);
+            cache.evictHomeInit();
+        }
+        var member=(Long)order.get("memberId");
+        if (refunded) {
+            db.update("""
+                update trade_order set order_status='refunded',pay_status='refunded',refund_time=now(),
+                seat_status=if(biz_type='course','released','none') where id=?
+                """,id);
+            db.event("order",id,member,actor,"登记线下退款",note);
+            return;
+        }
+        db.update("""
+            update trade_order set order_status='voided',pay_status='voided',seat_status=if(biz_type='course','released','none'),
+            close_time=now(),source_inquiry_id=null where id=?
+            """,id);
+        if (source!=null) {
+            db.update("update trade_inquiry set status='pending' where id=?",source);
+            db.event("inquiry",source,member,actor,"撤销成交",order.get("orderNo").toString());
+        }
+        db.event("order",id,member,actor,"撤销补录",source==null?note:"申请 #"+source+" · "+note);
+    }
+}

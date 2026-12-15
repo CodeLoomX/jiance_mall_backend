@@ -31,6 +31,7 @@
 
     <resultMap id="ScheduleStudentResult" type="com.jiance.business.course.vo.ScheduleStudentVO">
         <result property="orderNo"      column="order_no" />
+        <result property="payMethod" column="pay_method" />
         <result property="studentName"  column="student_name" />
         <result property="studentPhone" column="student_phone" />
         <result property="orderStatus"  column="order_status" />
@@ -165,7 +166,7 @@
             'enrollmentOpen',enrollment_open),#{operator} from biz_course_schedule where id=#{id}
     </insert>
     <select id="selectScheduleStudents" resultMap="ScheduleStudentResult">
-        select order_no, student_name,
+        select order_no, pay_method, student_name,
                case when length(student_phone)>=11 then concat(left(student_phone,3),'****',right(student_phone,4)) else '****' end student_phone, if(pay_status='refunding','refunding',order_status) order_status, buyer_remark, create_time
         from trade_order
         where del_flag = '0'

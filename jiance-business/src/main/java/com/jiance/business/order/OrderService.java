@@ -13,7 +13,7 @@ public class OrderService {
     private final TradeData db;
     private final ContentCacheService cache;
     private static final String SUMMARY="""
-        order_no,biz_type,course_id,schedule_id,product_id,item_name,schedule_name,start_date,start_time,location,
+        order_no,biz_type,course_id,schedule_id,product_id,item_name,schedule_name,start_date,start_time,location,buyer_remark,
         teaching_mode,amount_fen,paid_fen,pay_method,pay_status,order_status,create_time,pay_time,refund_time,delivery_note
         """;
 
@@ -28,11 +28,11 @@ public class OrderService {
     }
 
     public List<Map<String,Object>> mine(long member) {
-        return db.list("select "+SUMMARY+" from trade_order where member_id=? order by id desc",member);
+        return db.list("select "+SUMMARY+" from trade_order where member_id=? and del_flag='0' order by id desc",member);
     }
 
     public List<Map<String,Object>> purchases(long member,long courseId) {
-        return db.list("select order_no,schedule_id,order_status,pay_status from trade_order where member_id=? and course_id=? and seat_status='confirmed'",member,courseId);
+        return db.list("select order_no,schedule_id,order_status,pay_status from trade_order where member_id=? and del_flag='0' and course_id=? and seat_status='confirmed'",member,courseId);
     }
 
     public Map<String,Object> mine(long member,String no) {
@@ -106,6 +106,6 @@ public class OrderService {
             } else throw new ServiceException("请刷新订单状态");
             db.update("update trade_order set order_status=?,delivery_note=if(?='',delivery_note,?) where id=?",target,text,text,id);
         }
-        db.event("order",id,number(row,"memberId"),actor,label,text);
+        db.event("order",id,(Long)row.get("memberId"),actor,label,text);
     }
 }

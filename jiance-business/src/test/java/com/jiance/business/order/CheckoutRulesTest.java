@@ -27,8 +27,8 @@ class CheckoutRulesTest {
     private final CheckoutService service = new CheckoutService(db, members, products, courses, plans,
         mock(ContentCacheService.class));
     private final Session user = new Session(1L, 0);
-    private final Checkout course = new Checkout("course", 5L, 6L, 1, 3, 2, "王小明", "13800000001", "test-key");
-    private final Checkout product = new Checkout("product", 7L, null, 1, null, 2, "王小明", "13800000001", "test-key");
+    private final Checkout course = new Checkout("course", 5L, 6L, 1, 3, 2, "王小明", "13800000001", "test-key", null);
+    private final Checkout product = new Checkout("product", 7L, null, 1, null, 2, "王小明", "13800000001", "test-key", null);
 
     @Test
     void requireContactAtCheckoutOnly() {

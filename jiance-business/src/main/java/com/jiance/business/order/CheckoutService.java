@@ -17,7 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class CheckoutService {
     public record Checkout(String type,Long itemId,Long scheduleId,Integer saleVersion,Integer scheduleVersion,
-        Integer profileVersion,String name,String phone,String requestKey) {}
+        Integer profileVersion,String name,String phone,String requestKey,String buyerRemark) {}
     record Offer(String name,int price,int version,String scheduleName,Object date,Object time,String location,
                  String teachingMode,String snapshot,Integer scheduleVersion) {}
 
@@ -99,6 +99,11 @@ public class CheckoutService {
         validateOffer(req,offer);
         String no="M"+UUID.randomUUID().toString().replace("-","");
         if (course) {
+            if (db.one("""
+                select id from trade_order where schedule_id=? and seat_status in ('held','confirmed')
+                and student_name=? and student_phone=? and del_flag='0' limit 1 for update
+                """,req.scheduleId(),contact.name(),contact.phone())!=null)
+                throw new ServiceException("该学员已在本班期报名，请联系教务核对",409);
             int occupied=db.update("""
                 update biz_course_schedule set mock_count=mock_count+1,version=version+1
                 where id=? and course_id=? and sale_version=? and del_flag='0' and enrollment_open=1
@@ -111,11 +116,11 @@ public class CheckoutService {
         db.update("""
             insert into trade_order(order_no,member_id,request_key,biz_type,course_id,schedule_id,product_id,item_name,
             schedule_name,start_date,start_time,location,teaching_mode,snapshot,sale_version,student_name,student_phone,
-            contact_version,confirmed_at,amount_fen,paid_fen,pay_method,pay_status,order_status,seat_status,expire_time,pay_time)
-            values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,now(),?,?,'mock','paid',?,?,date_add(now(),interval 15 minute),now())
+            contact_version,confirmed_at,buyer_remark,amount_fen,paid_fen,pay_method,pay_status,order_status,seat_status,expire_time,pay_time)
+            values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,now(),?,?,?,'mock','paid',?,?,date_add(now(),interval 15 minute),now())
             """,no,user.id(),key,req.type(),course?req.itemId():null,req.scheduleId(),course?null:req.itemId(),offer.name(),
             offer.scheduleName(),offer.date(),offer.time(),offer.location(),offer.teachingMode(),offer.snapshot(),offer.version(),
-            contact.name(),contact.phone(),req.profileVersion(),offer.price(),offer.price(),
+            contact.name(),contact.phone(),req.profileVersion(),clean(req.buyerRemark(),300),offer.price(),offer.price(),
             course?"pending_confirm":"pending_delivery",course?"confirmed":"none");
         long id=db.count("select id from trade_order where order_no=?",no);
         db.event("order",id,user.id(),"本人","提交订单",offer.name());

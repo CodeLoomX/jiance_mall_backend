@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS trade_member (
  id BIGINT AUTO_INCREMENT PRIMARY KEY,
  appid VARCHAR(64) COLLATE utf8mb4_bin NOT NULL, openid VARCHAR(128) COLLATE utf8mb4_bin NOT NULL, unionid VARCHAR(128) COLLATE utf8mb4_bin,
  nickname VARCHAR(60), avatar_url VARCHAR(500), real_name VARCHAR(50), phone VARCHAR(20), gender VARCHAR(10),
+ company VARCHAR(120) NOT NULL DEFAULT '', customer_tags JSON,
  phone_source VARCHAR(16), phone_verified_at DATETIME, profile_version INT NOT NULL DEFAULT 0,
  status CHAR(1) NOT NULL DEFAULT '1', del_flag CHAR(1) NOT NULL DEFAULT '0', session_version INT NOT NULL DEFAULT 0,
  remark VARCHAR(500), create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -30,7 +31,7 @@ CREATE TABLE IF NOT EXISTS trade_member (
 
 CREATE TABLE IF NOT EXISTS trade_order (
  id BIGINT AUTO_INCREMENT PRIMARY KEY, order_no VARCHAR(40) NOT NULL UNIQUE,
- member_id BIGINT NOT NULL, request_key VARCHAR(64) COLLATE utf8mb4_bin NOT NULL,
+ member_id BIGINT, source_inquiry_id BIGINT, request_key VARCHAR(64) COLLATE utf8mb4_bin NOT NULL,
  biz_type VARCHAR(16) NOT NULL, course_id BIGINT, schedule_id BIGINT, product_id BIGINT,
  item_name VARCHAR(120) NOT NULL, schedule_name VARCHAR(120), start_date DATE, start_time TIME,
  location VARCHAR(255), teaching_mode VARCHAR(60), snapshot JSON NOT NULL, sale_version INT NOT NULL,
@@ -42,6 +43,7 @@ CREATE TABLE IF NOT EXISTS trade_order (
  close_time DATETIME, close_reason VARCHAR(80), refund_time DATETIME, delivery_note VARCHAR(500),
  del_flag CHAR(1) NOT NULL DEFAULT '0', update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
  active_schedule BIGINT GENERATED ALWAYS AS (IF(seat_status IN ('held','confirmed'), schedule_id, NULL)) STORED,
+ UNIQUE KEY uk_order_source(source_inquiry_id), KEY idx_order_pay_time(pay_time),
  UNIQUE KEY uk_member_schedule(member_id,active_schedule),
  UNIQUE KEY uk_member_request(member_id,request_key),
  KEY idx_order_schedule(schedule_id,pay_status), KEY idx_order_product(product_id), KEY idx_order_expire(pay_status,expire_time),
@@ -56,7 +58,7 @@ CREATE TABLE IF NOT EXISTS trade_inquiry (
  kind VARCHAR(20) NOT NULL, item_id BIGINT, item_name VARCHAR(120) NOT NULL, name VARCHAR(50) NOT NULL, phone VARCHAR(20) NOT NULL,
  detail VARCHAR(500), visit_date DATE, status VARCHAR(20) NOT NULL DEFAULT 'pending',
  create_time DATETIME DEFAULT CURRENT_TIMESTAMP, update_time DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
- KEY idx_inquiry_member(member_id), KEY idx_inquiry_phone(phone)
+ KEY idx_inquiry_created(create_time), KEY idx_inquiry_member(member_id), KEY idx_inquiry_phone(phone)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 CREATE TABLE IF NOT EXISTS trade_event (
@@ -108,3 +110,19 @@ INSERT INTO sys_menu SELECT 2127, '操作日志', 2121, 6, '', NULL, '', '', 1, 
 WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_id=2127);
 UPDATE sys_menu SET order_num=4 WHERE menu_id=1 AND path='system' AND order_num=3;
 UPDATE sys_menu SET order_num=5 WHERE menu_id=2 AND path='monitor' AND order_num=4;
+INSERT INTO sys_menu SELECT 2128, '维护单位与标签', 2121, 7, '', NULL, '', '', 1, 0, 'F', '0', '0', 'business:customer:edit', '#', 'admin', SYSDATE(), '', NULL, ''
+WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_id=2128 OR perms='business:customer:edit');
+INSERT INTO sys_menu SELECT 2129, '导出客户', 2121, 8, '', NULL, '', '', 1, 0, 'F', '0', '0', 'business:customer:export', '#', 'admin', SYSDATE(), '', NULL, ''
+WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_id=2129 OR perms='business:customer:export');
+INSERT INTO sys_menu SELECT 2107, '线下补录', 2101, 6, '', NULL, '', '', 1, 0, 'F', '0', '0', 'business:order:manual', '#', 'admin', SYSDATE(), '', NULL, ''
+WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_id=2107 OR perms='business:order:manual');
+INSERT INTO sys_menu SELECT 2108, '撤销线下补录', 2101, 7, '', NULL, '', '', 1, 0, 'F', '0', '0', 'business:order:void', '#', 'admin', SYSDATE(), '', NULL, ''
+WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_id=2108 OR perms='business:order:void');
+INSERT INTO sys_menu SELECT 2109, '导出订单', 2101, 8, '', NULL, '', '', 1, 0, 'F', '0', '0', 'business:order:export', '#', 'admin', SYSDATE(), '', NULL, ''
+WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_id=2109 OR perms='business:order:export');
+INSERT INTO sys_menu SELECT 2110, '导出联系申请', 2101, 9, '', NULL, '', '', 1, 0, 'F', '0', '0', 'business:inquiry:export', '#', 'admin', SYSDATE(), '', NULL, ''
+WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_id=2110 OR perms='business:inquiry:export');
+INSERT INTO sys_menu SELECT 2027, '导出学员名单', 2021, 7, '', NULL, '', '', 1, 0, 'F', '0', '0', 'business:course:schedule:export', '#', 'admin', SYSDATE(), '', NULL, ''
+WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_id=2027 OR perms='business:course:schedule:export');
+INSERT INTO sys_menu SELECT 2130, '查看运营看板', 2100, 3, '', NULL, '', '', 1, 0, 'F', '0', '0', 'dashboard:view', '#', 'admin', SYSDATE(), '', NULL, ''
+WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_id=2130 OR perms='dashboard:view');

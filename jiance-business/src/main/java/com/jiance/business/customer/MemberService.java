@@ -3,6 +3,7 @@ package com.jiance.business.customer;
 import static com.jiance.business.order.TradeData.*;
 import com.jiance.business.customer.MemberSessions.Session;
 import com.jiance.business.order.TradeData;
+import com.jiance.business.storage.ImageStorage;
 import com.jiance.business.wechat.WeChatIdentity.Identity;
 import com.jiance.common.exception.ServiceException;
 import java.util.*;
@@ -11,8 +12,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class MemberService {
-    public record Profile(Integer profileVersion, String nickname, String realName, String phone, String gender, String avatarUrl, String phoneTicket) {}
-    private static final String FIELDS = "id,nickname,real_name,phone,gender,avatar_url,profile_version,phone_source,create_time,last_login_time";
+    public record Profile(Integer profileVersion, String nickname, String realName, String phone, String gender, String company, String avatarUrl, String phoneTicket) {}
+    private static final String FIELDS = "id,nickname,real_name,phone,gender,company,avatar_url,profile_version,phone_source,create_time,last_login_time";
     private final TradeData db;
     private final MemberSessions sessions;
 
@@ -53,18 +54,18 @@ public class MemberService {
         Contact contact=new Contact(change.realName(),change.phone());
         boolean verified=change.phoneTicket()!=null && !change.phoneTicket().isBlank();
         String avatar=clean(change.avatarUrl(),500);
-        if (!avatar.isEmpty() && !avatar.startsWith("/profile/avatar/"))
+        if (!avatar.isEmpty() && !ImageStorage.isMemberAvatar(avatar))
             throw new ServiceException("请重新选择头像",400);
         String gender=clean(change.gender(),10);
         if (!List.of("","男","女","未设置").contains(gender)) throw new ServiceException("请选择性别",400);
         String nickname=clean(change.nickname(),60);
         if (verified) sessions.verifyPhone(session,change.phoneTicket(),contact.phone());
         db.update("""
-            update trade_member set real_name=?,nickname=?,gender=?,avatar_url=?,
+            update trade_member set real_name=?,nickname=?,gender=?,company=?,avatar_url=?,
               phone_source=if(?,'wechat',if(phone<=>?,phone_source,if(?='','', 'manual'))),
               phone_verified_at=if(?,now(),if(phone<=>?,phone_verified_at,null)),phone=?,profile_version=profile_version+1,update_time=now()
             where id=?
-            """,contact.name(),nickname,gender,avatar,verified,contact.phone(),contact.phone(),verified,contact.phone(),contact.phone(),session.id());
+            """,contact.name(),nickname,gender,change.company()==null?old.get("company"):clean(change.company(),120),avatar,verified,contact.phone(),contact.phone(),verified,contact.phone(),contact.phone(),session.id());
         db.event("member",session.id(),session.id(),"本人","更新资料","");
         return profile(session,false);
     }
