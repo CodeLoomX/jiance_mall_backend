@@ -30,7 +30,8 @@ public class ContentIntroController extends BaseController
     }
 
     /** 按配置键查询介绍配置（company_profile / craftsman_academy） */
-    @PreAuthorize("@ss.hasPermi('business:content:intro:query')")
+    @PreAuthorize("(#p0 == 'company_profile' and @ss.hasPermi('business:content:intro:query')) " +
+        "or (#p0 == 'craftsman_academy' and @ss.hasPermi('business:content:academy:query'))")
     @GetMapping("/{key}")
     public AjaxResult getInfo(@PathVariable("key") String key)
     {
@@ -38,7 +39,8 @@ public class ContentIntroController extends BaseController
     }
 
     /** 保存介绍配置 */
-    @PreAuthorize("@ss.hasPermi('business:content:intro:edit')")
+    @PreAuthorize("(#p0 == 'company_profile' and @ss.hasPermi('business:content:intro:edit')) " +
+        "or (#p0 == 'craftsman_academy' and @ss.hasPermi('business:content:academy:edit'))")
     @Log(title = "介绍管理", businessType = BusinessType.UPDATE)
     @PutMapping("/{key}")
     public AjaxResult save(@PathVariable("key") String key, @Validated @RequestBody IntroSaveDTO dto)

@@ -86,7 +86,7 @@ public class CourseController extends BaseController
     @PutMapping("/{id}/status")
     public AjaxResult changeStatus(@PathVariable Long id, @Validated @RequestBody CourseStatusDTO dto)
     {
-        return toAjax(courseService.changeCourseStatus(id, dto.getStatus(), getUsername()));
+        return toAjax(courseService.changeCourseStatus(id, dto.getStatus(), dto.getVersion(), getUsername()));
     }
 
     /** 批量删除认证课程 */

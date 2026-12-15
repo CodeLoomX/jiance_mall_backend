@@ -198,4 +198,12 @@ public class CourseCardVO
     public java.time.LocalDateTime getNearestDeadline() { return nearestDeadline; }
     public void setNearestDeadline(java.time.LocalDateTime nearestDeadline) { this.nearestDeadline = nearestDeadline; }
 
+
+    private Boolean onlinePayEnabled;
+    public Boolean getOnlinePayEnabled() { return onlinePayEnabled; }
+    public void setOnlinePayEnabled(Boolean value) { onlinePayEnabled = value; }
+
+    private Integer saleVersion;
+    public Integer getSaleVersion() { return saleVersion; }
+    public void setSaleVersion(Integer value) { saleVersion = value; }
 }

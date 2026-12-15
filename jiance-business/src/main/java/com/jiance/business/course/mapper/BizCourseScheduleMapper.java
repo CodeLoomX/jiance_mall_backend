@@ -23,19 +23,6 @@ public interface BizCourseScheduleMapper
 
     int countActiveSchedulesByCourseIds(@Param("courseIds") Long[] courseIds);
 
-    /**
-     * 乐观锁占用 1 个班期名额（供后续订单模块复用）
-     */
-    int incrementEnrolledWithLock(@Param("id") Long id, @Param("version") Integer version, @Param("courseId") Long courseId);
-
-    /**
-     * 释放 1 个班期名额（供后续关单/退费模块复用）
-     */
-    int decrementEnrolled(@Param("id") Long id);
-
-    /**
-     * 预留订单模块接入后的报名名单查询
-     */
     List<ScheduleStudentVO> selectScheduleStudents(@Param("scheduleId") Long scheduleId);
 
     BizCourseSchedule lockSchedule(@Param("id") Long id);

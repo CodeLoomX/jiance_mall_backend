@@ -9,6 +9,9 @@
         <result property="name"            column="name" />
         <result property="shortTitle"      column="short_title" />
         <result property="category"        column="category" />
+        <result property="onlinePayEnabled" column="online_pay_enabled" />
+        <result property="saleVersion" column="sale_version" />
+        <result property="version" column="version" />
         <result property="priceFen"        column="price_fen" />
         <result property="hoursDesc"       column="hours_desc" />
         <result property="audience"        column="audience" />
@@ -28,6 +31,7 @@
         <result property="teachingMode"    column="teaching_mode" />
         <result property="classType"       column="class_type" />
         <result property="categoryName"    column="category_name" />
+        <result property="scheduleCount" column="schedule_count" />
         <result property="categoryIcon"    column="category_icon" />
     </resultMap>
 
@@ -38,20 +42,21 @@
     </resultMap>
 
     <sql id="selectCourseColumns">
-        select c.*, k.name as category_name, k.icon_url as category_icon
+        select c.*, k.name as category_name, k.icon_url as category_icon,
+            (select count(*) from biz_course_schedule s where s.course_id=c.id and s.del_flag='0') schedule_count
         from biz_course c left join biz_course_category k on k.code=c.category and k.del_flag='0'
     </sql>
 
     <sql id="publishedCourseColumns">
-        c.id, c.name, c.short_title, c.category, c.price_fen, c.total_hours, c.training_days,
+        c.id, c.name, c.short_title, c.category, c.online_pay_enabled, c.sale_version, c.price_fen, c.total_hours, c.training_days,
         c.teaching_mode, c.class_type, c.hours_desc, c.audience, c.delivery_desc, c.cover_url,
         c.intro, c.is_home_recommend, c.sort_order, c.status,
         k.name as category_name, k.icon_url as category_icon,
-        s.id as s_id, s.course_id as s_course_id, c.name as s_course_name,
+        s.sale_version as s_version, s.id as s_id, s.course_id as s_course_id, c.name as s_course_name,
         s.schedule_name as s_schedule_name, s.start_date as s_start_date,
         s.start_time as s_start_time, s.deadline as s_deadline,
         s.enrollment_open as s_enrollment_open, s.location as s_location,
-        s.capacity as s_capacity, s.enrolled_count as s_enrolled_count,
+        s.capacity as s_capacity, (s.enrolled_count+s.mock_count) as s_enrolled_count, s.mock_count as s_mock_count,
         <include refid="com.jiance.business.course.mapper.BizCourseScheduleMapper.reason" /> as s_reason,
         <include refid="com.jiance.business.course.mapper.BizCourseScheduleMapper.status" /> as s_enroll_status
     </sql>
@@ -68,6 +73,7 @@
         <if test="status != null and status != ''">
             and c.status = #{status}
         </if>
+        <if test="onlinePayEnabled != null">and c.online_pay_enabled = #{onlinePayEnabled}</if>
         <if test="isHomeRecommend != null">
             and is_home_recommend = #{isHomeRecommend}
         </if>
@@ -119,11 +125,11 @@
 
     <insert id="insertCourse" parameterType="com.jiance.business.course.domain.BizCourse" useGeneratedKeys="true" keyProperty="id">
         insert into biz_course (
-            name, short_title, category, price_fen, total_hours, training_days, teaching_mode, class_type, hours_desc, audience, delivery_desc,
+            name, short_title, category, online_pay_enabled, price_fen, total_hours, training_days, teaching_mode, class_type, hours_desc, audience, delivery_desc,
             cover_url, intro, is_home_recommend, sort_order, status, del_flag,
             create_by, create_time, update_by, update_time
         ) values (
-            #{name}, #{shortTitle}, #{category}, #{priceFen}, #{totalHours}, #{trainingDays}, #{teachingMode}, #{classType}, #{hoursDesc}, #{audience}, #{deliveryDesc},
+            #{name}, #{shortTitle}, #{category}, #{onlinePayEnabled}, #{priceFen}, #{totalHours}, #{trainingDays}, #{teachingMode}, #{classType}, #{hoursDesc}, #{audience}, #{deliveryDesc},
             #{coverUrl}, #{intro}, #{isHomeRecommend}, #{sortOrder}, #{status}, '0',
             #{createBy}, sysdate(), #{updateBy}, sysdate()
         )
@@ -131,10 +137,13 @@
 
     <update id="updateCourse" parameterType="com.jiance.business.course.domain.BizCourse">
         update biz_course
-        set name = #{name},
+        set version = version + 1,
             short_title = #{shortTitle},
-            category = #{category},
-            price_fen = #{priceFen},
+            sale_version = sale_version + if(price_fen != #{priceFen} or online_pay_enabled != #{onlinePayEnabled}
+                or category != #{category} or name != #{name} or teaching_mode != #{teachingMode}
+                or hours_desc != #{hoursDesc} or not (class_type &lt;=> #{classType}),1,0),
+            name = #{name}, category = #{category},
+            online_pay_enabled = #{onlinePayEnabled}, price_fen = #{priceFen},
             total_hours=#{totalHours}, training_days=#{trainingDays}, teaching_mode=#{teachingMode}, class_type=#{classType},
             hours_desc = #{hoursDesc},
             audience = #{audience},
@@ -143,7 +152,6 @@
             intro = #{intro},
             is_home_recommend = #{isHomeRecommend},
             sort_order = #{sortOrder},
-            status = #{status},
             update_by = #{updateBy},
             update_time = sysdate()
         where id = #{id} and del_flag = '0'
@@ -151,7 +159,7 @@
 
     <update id="updateCourseStatus">
         update biz_course
-        set status = #{status},
+        set status = #{status}, version = version + 1, sale_version = sale_version + 1,
             update_by = #{updateBy},
             update_time = sysdate()
         where id = #{id} and del_flag = '0'

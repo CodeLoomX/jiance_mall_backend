@@ -1,6 +1,9 @@
 package com.jiance.business.course.service.impl;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import com.jiance.business.course.domain.BizCourse;
 import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -56,6 +59,7 @@ public class BizCourseScheduleServiceImpl implements BizCourseScheduleService
     @Transactional
     public int createSchedule(ScheduleSaveDTO dto, String operator)
     {
+        dto.setId(null);
         BizCourseSchedule entity = build(dto, 0);
         entity.setCreateBy(operator);
         entity.setUpdateBy(operator);
@@ -65,7 +69,8 @@ public class BizCourseScheduleServiceImpl implements BizCourseScheduleService
 
     private BizCourseSchedule build(ScheduleSaveDTO dto, int occupied)
     {
-        if (courseMapper.lockCourse(dto.getCourseId()) == null) throw new ServiceException("课程不存在");
+        BizCourse course = courseMapper.lockCourse(dto.getCourseId());
+        if (course == null) throw new ServiceException("课程不存在");
         if (dto.getCapacity() < occupied) throw new ServiceException("容量不得低于当前占位 " + occupied);
         boolean open = Boolean.TRUE.equals(dto.getEnrollmentOpen());
         if (dto.getStartTime() == null)
@@ -74,6 +79,13 @@ public class BizCourseScheduleServiceImpl implements BizCourseScheduleService
             throw new ServiceException("请填写报名截止时间");
         if (!dto.getDeadline().isBefore(dto.getStartDate().atTime(dto.getStartTime())))
             throw new ServiceException("报名截止时间必须早于开班时间");
+        LocalDateTime now = LocalDateTime.now(ZoneId.of("Asia/Shanghai"));
+        if (dto.getId() == null && !dto.getStartDate().atTime(dto.getStartTime()).isAfter(now))
+            throw new ServiceException("新班期请选择未来的开班时间");
+        if (open && !"1".equals(course.getStatus()))
+            throw new ServiceException("课程已下架，请先上架或关闭报名");
+        if (open && !dto.getDeadline().isAfter(now))
+            throw new ServiceException("报名截止时间已过，请调整时间或关闭报名");
         BizCourseSchedule entity = new BizCourseSchedule();
         entity.setCourseId(dto.getCourseId());
         entity.setScheduleName(dto.getScheduleName().trim());
@@ -96,15 +108,15 @@ public class BizCourseScheduleServiceImpl implements BizCourseScheduleService
 
     private void checkEmpty(BizCourseSchedule row)
     {
-        // 订单模块接入时同时校验 hasOrders，保护占位已释放的历史订单。
-        if (row.getEnrolledCount() > 0)
-            throw new ServiceException("班期已有占位，不可删除或更换课程");
+        if (row.getEnrolledCount() > 0 || scheduleMapper.hasOrders(row.getId()))
+            throw new ServiceException("班期有占位或历史订单，不可删除或更换课程");
     }
 
     @Override
     @Transactional
     public int updateSchedule(ScheduleSaveDTO dto, String operator)
     {
+        courseMapper.lockCourse(dto.getCourseId());
         BizCourseSchedule row = lock(dto.getId());
         String conflict = "班期名额已更新，请刷新后再保存";
         if (!row.getVersion().equals(dto.getVersion())) throw new ServiceException(conflict);
@@ -133,37 +145,7 @@ public class BizCourseScheduleServiceImpl implements BizCourseScheduleService
     public List<ScheduleStudentVO> listScheduleStudents(Long scheduleId)
     {
         getAdminScheduleById(scheduleId);
-        throw new ServiceException("报名名单待接入");
-    }
-
-    @Override
-    @Transactional
-    public boolean lockSeat(Long scheduleId)
-    {
-        BizCourseSchedule row = scheduleMapper.lockSchedule(scheduleId);
-        return row != null && occupy(row.getCourseId(), row);
-    }
-
-    @Override
-    @Transactional
-    public boolean lockSeat(Long courseId, Long scheduleId)
-    {
-        return occupy(courseId, scheduleMapper.lockSchedule(scheduleId));
-    }
-
-    private boolean occupy(Long courseId, BizCourseSchedule row)
-    {
-        if (row == null || !row.getCourseId().equals(courseId) || row.getUnavailableReason() != null) return false;
-        boolean success = scheduleMapper.incrementEnrolledWithLock(row.getId(), row.getVersion(), courseId) == 1;
-        if (success) cache.evictHomeInit();
-        return success;
-    }
-
-    @Override
-    @Transactional
-    public void releaseSeat(Long scheduleId)
-    {
-        if (scheduleMapper.decrementEnrolled(scheduleId) > 0) cache.evictHomeInit();
+        return scheduleMapper.selectScheduleStudents(scheduleId);
     }
 
     @Override

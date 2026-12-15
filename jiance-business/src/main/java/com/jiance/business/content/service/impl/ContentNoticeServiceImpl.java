@@ -180,6 +180,9 @@ public class ContentNoticeServiceImpl implements ContentNoticeService
             entity.setPublishTime(null);
             return;
         }
+        CmsNoticeCategory category = categoryMapper.selectByCode(entity.getCategory());
+        if (category == null || !"1".equals(category.getStatus()))
+            throw new ServiceException("请先选择已启用的公告分类");
         // MySQL DATETIME 精度为秒，避免舍入到下一秒使立即发布短暂显示为待生效。
         Date now = Date.from(java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS));
         Date start = entity.getPublishTime();

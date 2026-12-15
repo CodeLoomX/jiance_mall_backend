@@ -18,6 +18,9 @@ public class HomeCourseCardVO implements Serializable
     /** 展示用学费文案（元，保留两位小数，便于小程序直接渲染） */
     private String priceYuan;
     private String hoursDesc;
+    private String classType;
+    public String getClassType() { return classType; }
+    public void setClassType(String classType) { this.classType = classType; }
     private String teachingMode;
     private String deliveryDesc;
     private String coverUrl;
@@ -123,4 +126,12 @@ public class HomeCourseCardVO implements Serializable
     public String getCategoryIcon() { return categoryIcon; }
     public void setCategoryIcon(String categoryIcon) { this.categoryIcon = categoryIcon; }
 
+
+    private Boolean onlinePayEnabled;
+    public Boolean getOnlinePayEnabled() { return onlinePayEnabled; }
+    public void setOnlinePayEnabled(Boolean value) { onlinePayEnabled = value; }
+
+    private Integer saleVersion;
+    public Integer getSaleVersion() { return saleVersion; }
+    public void setSaleVersion(Integer value) { saleVersion = value; }
 }

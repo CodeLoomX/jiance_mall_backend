@@ -212,7 +212,23 @@ public class BizCourse extends BaseEntity
     public void setCategoryName(String categoryName) { this.categoryName = categoryName; }
 
     private String categoryIcon;
+    private Integer scheduleCount;
+    public Integer getScheduleCount() { return scheduleCount; }
+    public void setScheduleCount(Integer scheduleCount) { this.scheduleCount = scheduleCount; }
+
     public String getCategoryIcon() { return categoryIcon; }
     public void setCategoryIcon(String categoryIcon) { this.categoryIcon = categoryIcon; }
 
+
+    private Boolean onlinePayEnabled;
+    public Boolean getOnlinePayEnabled() { return onlinePayEnabled; }
+    public void setOnlinePayEnabled(Boolean value) { onlinePayEnabled = value; }
+
+    private Integer saleVersion;
+    public Integer getSaleVersion() { return saleVersion; }
+    public void setSaleVersion(Integer value) { saleVersion = value; }
+
+    private Integer version;
+    public Integer getVersion() { return version; }
+    public void setVersion(Integer value) { version = value; }
 }

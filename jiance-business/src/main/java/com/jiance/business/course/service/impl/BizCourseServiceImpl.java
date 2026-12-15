@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.jiance.business.content.service.ContentCacheService;
 import com.jiance.business.course.constant.CourseConstants;
+import com.jiance.business.order.TradeData;
 import com.jiance.business.course.converter.CourseConverter;
 import com.jiance.business.course.domain.BizCourse;
 import com.jiance.business.course.domain.PublishedCourse;
@@ -28,17 +29,19 @@ import com.jiance.common.utils.StringUtils;
 @Service
 public class BizCourseServiceImpl implements BizCourseService
 {
+    private final TradeData trade;
     private final CategoryMapper categories;
     private final BizCourseMapper courseMapper;
     private final BizCourseScheduleMapper scheduleMapper;
     private final ContentCacheService contentCacheService;
 
     public BizCourseServiceImpl(
-        CategoryMapper categories,
+        TradeData trade, CategoryMapper categories,
         BizCourseMapper courseMapper,
         BizCourseScheduleMapper scheduleMapper,
         ContentCacheService contentCacheService)
     {
+        this.trade = trade;
         this.categories = categories;
         this.courseMapper = courseMapper;
         this.scheduleMapper = scheduleMapper;
@@ -91,9 +94,22 @@ public class BizCourseServiceImpl implements BizCourseService
         }
         BizCourse existing = courseMapper.lockCourse(dto.getId());
         if (existing == null) throw new ServiceException("课程不存在");
+        if (!existing.getVersion().equals(dto.getVersion())) throw new ServiceException("课程已更新，请刷新后重试");
+        if ("1".equals(existing.getStatus()) && !existing.getPriceFen().equals(dto.getPriceFen()))
+            throw new ServiceException("请先下架课程再修改学费");
+        if (!existing.getStatus().equals(dto.getStatus()))
+            throw new ServiceException("请单独操作上架或下架");
+        if (dto.getOnlinePayEnabled() == null) dto.setOnlinePayEnabled(existing.getOnlinePayEnabled());
         BizCourse entity = buildCourseEntity(dto, existing.getSortOrder());
         entity.setId(dto.getId());
         entity.setUpdateBy(operator);
+        if (!existing.getOnlinePayEnabled().equals(entity.getOnlinePayEnabled())) {
+            boolean online = entity.getOnlinePayEnabled();
+            trade.event("course",entity.getId(),null,operator,online?"开启在线支付":"关闭在线支付",
+                TradeData.clean(dto.getChangeReason(),300));
+        }
+        if (!existing.getPriceFen().equals(entity.getPriceFen()))
+            trade.event("course",entity.getId(),null,operator,"调整学费",existing.getPriceFen()+" → "+entity.getPriceFen()+" 分");
         int rows = courseMapper.updateCourse(entity);
         if (dto.getSortOrder() != null) normalizeCourseOrder(operator);
         contentCacheService.evictHomeInit();
@@ -102,10 +118,11 @@ public class BizCourseServiceImpl implements BizCourseService
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public int changeCourseStatus(Long id, String status, String operator)
+    public int changeCourseStatus(Long id, String status, Integer version, String operator)
     {
         BizCourse existing = courseMapper.lockCourse(id);
         if (existing == null) throw new ServiceException("课程不存在");
+        if (!existing.getVersion().equals(version)) throw new ServiceException("课程已更新，请刷新后重试");
         if ("1".equals(status)) validateForSale(existing);
         int rows = courseMapper.updateCourseStatus(id, status, operator);
         contentCacheService.evictHomeInit();
@@ -191,6 +208,7 @@ public class BizCourseServiceImpl implements BizCourseService
 
     private void validateForSale(BizCourse course)
     {
+        if (!course.getOnlinePayEnabled()) trade.requireAdvisor();
         if (!"1".equals(categories.lockStatus(course.getCategory())))
             throw new ServiceException("请先启用认证类别");
         if (StringUtils.isBlank(course.getName()) || StringUtils.isBlank(course.getIntro())
@@ -205,6 +223,7 @@ public class BizCourseServiceImpl implements BizCourseService
         entity.setShortTitle(StringUtils.isNotEmpty(dto.getShortTitle()) ? dto.getShortTitle().trim() : dto.getName().trim());
         entity.setCategory(dto.getCategory());
         entity.setPriceFen(dto.getPriceFen());
+        entity.setOnlinePayEnabled(!Boolean.FALSE.equals(dto.getOnlinePayEnabled()));
         Integer hours = dto.getTotalHours();
         Integer days = dto.getTrainingDays();
         if (hours == null || hours < 1 || (days != null && days < 1))

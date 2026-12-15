@@ -22,6 +22,10 @@
         <if test="enabled">and k.status='1'</if>
         order by k.sort_order,k.code
     </select>
+    <select id="countSameName" resultType="int">
+        select count(*) from biz_course_category where del_flag='0' and trim(name)=#{name}
+        <if test="code != null">and code != #{code}</if>
+    </select>
     <select id="lockStatus" resultType="string">
         select status from biz_course_category where code=#{code} and del_flag='0' for update
     </select>

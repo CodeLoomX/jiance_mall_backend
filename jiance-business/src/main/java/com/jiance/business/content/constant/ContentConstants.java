@@ -59,6 +59,7 @@ public final class ContentConstants
         "craftsman_intro",
         "course_tab",
         "product_tab",
+        "product_detail",
         "course_category",
         "course_detail",
         "notice_detail",
@@ -73,7 +74,7 @@ public final class ContentConstants
     );
 
     /** 首页聚合 Redis 缓存 Key */
-    public static final String CACHE_KEY_HOME_INIT = "miniapp:content:home:init:v2";
+    public static final String CACHE_KEY_HOME_INIT = "miniapp:content:home:init:v3";
 
     /** 首页聚合缓存 TTL（秒） */
     public static final int CACHE_TTL_HOME_INIT_SECONDS = 60;

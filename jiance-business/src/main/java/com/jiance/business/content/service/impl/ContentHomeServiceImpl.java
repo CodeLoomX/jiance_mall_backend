@@ -45,6 +45,8 @@ public class ContentHomeServiceImpl implements ContentHomeService
             result = new HomeInitVO();
             result.setHotCourses(ContentConverter.enrichCoursePriceYuan(
                 homeMapper.selectHomeHotCourses(ContentConstants.HOME_COURSE_LIMIT)));
+            result.setRecommendProducts(homeMapper.selectHomeRecommendProducts(ContentConstants.HOME_PRODUCT_LIMIT));
+            result.setProductShortcuts(homeMapper.selectProductShortcuts());
             cacheService.putHomeInit(result);
         }
         // 时效性内容不读缓存，避免轮播关联公告跨过截止时间。
@@ -65,6 +67,7 @@ public class ContentHomeServiceImpl implements ContentHomeService
 
         HomeSearchVO result = new HomeSearchVO();
         result.setKeyword(normalized);
+        result.setProducts(homeMapper.searchProducts(normalized, limit));
 
         List<HomeCourseCardVO> courses = homeMapper.searchCourses(normalized, limit);
         result.setCourses(ContentConverter.enrichCoursePriceYuan(courses));

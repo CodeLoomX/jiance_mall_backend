@@ -14,7 +14,7 @@ public class StrictInteger extends JsonDeserializer<Integer>
     {
         if (!parser.hasToken(JsonToken.VALUE_NUMBER_INT))
             return context.reportInputMismatch(Integer.class,
-                "priceFen".equals(parser.currentName()) ? "学费须为整数分" : "请使用整数");
+                "priceFen".equals(parser.currentName()) ? "金额须为整数分" : "请使用整数");
         return parser.getIntValue();
     }
 }

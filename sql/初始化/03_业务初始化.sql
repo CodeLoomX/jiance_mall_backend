@@ -96,7 +96,7 @@ CREATE TABLE cms_notice (
 DELETE FROM sys_menu WHERE menu_id BETWEEN 2500 AND 2525;
 
 -- 一级目录：内容展示
-INSERT INTO sys_menu VALUES (2500, '内容展示', 0, 3, 'content', NULL, '', '', 1, 0, 'M', '0', '0', '', 'documentation', 'admin', SYSDATE(), '', NULL, '小程序内容展示管理目录');
+INSERT INTO sys_menu VALUES (2500, '内容展示', 0, 1, 'content', NULL, '', '', 1, 0, 'M', '0', '0', '', 'documentation', 'admin', SYSDATE(), '', NULL, '小程序内容展示管理目录');
 
 -- 二级菜单：滚动栏管理
 INSERT INTO sys_menu VALUES (2501, '滚动栏管理', 2500, 1, 'banner', 'content/banner', '', '', 1, 0, 'C', '0', '0', 'business:content:banner:list', 'slider', 'admin', SYSDATE(), '', NULL, '首页滚动栏轮播管理');
@@ -106,11 +106,15 @@ INSERT INTO sys_menu VALUES (2504, '滚动栏修改', 2501, 3, '', NULL, '', '',
 INSERT INTO sys_menu VALUES (2505, '滚动栏删除', 2501, 4, '', NULL, '', '', 1, 0, 'F', '0', '0', 'business:content:banner:remove', '#', 'admin', SYSDATE(), '', NULL, '');
 
 -- 二级菜单：介绍管理
-INSERT INTO sys_menu VALUES (2511, '介绍管理', 2500, 2, 'intro', 'content/intro', '', '', 1, 0, 'C', '0', '0', 'business:content:intro:query', 'edit', 'admin', SYSDATE(), '', NULL, '企业简介与工匠学院介绍配置');
-INSERT INTO sys_menu VALUES (2512, '介绍修改', 2511, 1, '', NULL, '', '', 1, 0, 'F', '0', '0', 'business:content:intro:edit', '#', 'admin', SYSDATE(), '', NULL, '');
+INSERT INTO sys_menu VALUES (2511, '公司介绍', 2500, 2, 'intro', 'content/intro', '', '', 1, 0, 'C', '0', '0', 'business:content:intro:query', 'build', 'admin', SYSDATE(), '', NULL, '公司介绍及联系方式');
+INSERT INTO sys_menu VALUES (2512, '公司介绍修改', 2511, 1, '', NULL, '', '', 1, 0, 'F', '0', '0', 'business:content:intro:edit', '#', 'admin', SYSDATE(), '', NULL, '');
+INSERT INTO sys_menu VALUES (2513,'学院介绍',2500,3,'academy','content/academy','','',1,0,'C','0','0','business:content:academy:query','education','admin',SYSDATE(),'',NULL,'');
+INSERT INTO sys_menu VALUES (2514,'学院介绍修改',2513,1,'',NULL,'','',1,0,'F','0','0','business:content:academy:edit','#','admin',SYSDATE(),'',NULL,'');
+UPDATE sys_menu SET order_num=3 WHERE menu_id=1 AND path='system';
+UPDATE sys_menu SET order_num=4 WHERE menu_id=2 AND path='monitor';
 
 -- 二级菜单：公告管理
-INSERT INTO sys_menu VALUES (2521, '公告管理', 2500, 3, 'notice', 'content/notice', '', '', 1, 0, 'C', '0', '0', 'business:content:notice:list', 'message', 'admin', SYSDATE(), '', NULL, '面向小程序的公告管理');
+INSERT INTO sys_menu VALUES (2521, '公告管理', 2500, 4, 'notice', 'content/notice', '', 'ContentNotice', 1, 0, 'C', '0', '0', 'business:content:notice:list', 'message', 'admin', SYSDATE(), '', NULL, '面向小程序的公告管理');
 INSERT INTO sys_menu VALUES (2522, '公告查询', 2521, 1, '', NULL, '', '', 1, 0, 'F', '0', '0', 'business:content:notice:query', '#', 'admin', SYSDATE(), '', NULL, '');
 INSERT INTO sys_menu VALUES (2523, '公告新增', 2521, 2, '', NULL, '', '', 1, 0, 'F', '0', '0', 'business:content:notice:add', '#', 'admin', SYSDATE(), '', NULL, '');
 INSERT INTO sys_menu VALUES (2524, '公告修改', 2521, 3, '', NULL, '', '', 1, 0, 'F', '0', '0', 'business:content:notice:edit', '#', 'admin', SYSDATE(), '', NULL, '');
@@ -126,6 +130,9 @@ CREATE TABLE biz_course (
     name              VARCHAR(120)  NOT NULL                COMMENT '课程名称（如：H3CNE 认证培训）',
     short_title       VARCHAR(120)  DEFAULT ''              COMMENT '首页短标题',
     category          VARCHAR(30)   NOT NULL                COMMENT '认证类别编码',
+    online_pay_enabled TINYINT NOT NULL DEFAULT 1,
+    version INT NOT NULL DEFAULT 0,
+    sale_version INT NOT NULL DEFAULT 1,
     price_fen         INT           NOT NULL DEFAULT 0      COMMENT '课程学费（单位：分）',
     hours_desc        VARCHAR(60)   NOT NULL                COMMENT '课时安排（如：40课时（5天））',
     audience          VARCHAR(200)  DEFAULT ''              COMMENT '适合人群',
@@ -160,6 +167,8 @@ CREATE TABLE biz_course_schedule (
     start_date     DATE          NOT NULL                COMMENT '开班日期',
     location       VARCHAR(150)  NOT NULL                COMMENT '实训室地点',
     capacity       INT           NOT NULL DEFAULT 20     COMMENT '计划招生限额',
+    mock_count INT NOT NULL DEFAULT 0,
+    sale_version INT NOT NULL DEFAULT 1,
     enrolled_count INT           NOT NULL DEFAULT 0      COMMENT '已报名/已锁定人数',
     enroll_status  VARCHAR(20)   NOT NULL DEFAULT 'closed' COMMENT '招生状态（open招生中 / nearly_full即将满班 / full已满班 / closed已截止）',
     version        INT           NOT NULL DEFAULT 0      COMMENT '乐观锁版本号（防高并发超卖）',
@@ -181,9 +190,9 @@ CREATE TABLE biz_course_schedule (
 -- ----------------------------
 DELETE FROM sys_menu WHERE menu_id IN (2000, 2011, 2012, 2013, 2014, 2015, 2021, 2022, 2023, 2024, 2025);
 
-INSERT INTO sys_menu VALUES (2000, '业务运营', 0, 4, 'business', NULL, '', '', 1, 0, 'M', '0', '0', '', 'shopping', 'admin', SYSDATE(), '', NULL, '业务运营管理目录');
+INSERT INTO sys_menu VALUES (2000, '业务运营', 0, 2, 'business', NULL, '', '', 1, 0, 'M', '0', '0', '', 'shopping', 'admin', SYSDATE(), '', NULL, '业务运营管理目录');
 
-INSERT INTO sys_menu VALUES (2011, '认证课程', 2000, 2, 'course', 'course/index', '', '', 1, 0, 'C', '0', '0', 'business:course:list', 'education', 'admin', SYSDATE(), '', NULL, 'H3C/红帽认证课程管理');
+INSERT INTO sys_menu VALUES (2011, '认证课程管理', 2000, 2, 'course', 'course/index', '', '', 1, 0, 'C', '0', '0', 'business:course:list', 'education', 'admin', SYSDATE(), '', NULL, '认证课程管理');
 INSERT INTO sys_menu VALUES (2012, '课程查询', 2011, 1, '', NULL, '', '', 1, 0, 'F', '0', '0', 'business:course:query', '#', 'admin', SYSDATE(), '', NULL, '');
 INSERT INTO sys_menu VALUES (2013, '课程新增', 2011, 2, '', NULL, '', '', 1, 0, 'F', '0', '0', 'business:course:add', '#', 'admin', SYSDATE(), '', NULL, '');
 INSERT INTO sys_menu VALUES (2014, '课程修改', 2011, 3, '', NULL, '', '', 1, 0, 'F', '0', '0', 'business:course:edit', '#', 'admin', SYSDATE(), '', NULL, '');
@@ -225,7 +234,7 @@ CREATE TABLE IF NOT EXISTS biz_schedule_history (
     UNIQUE KEY uk_schedule_version (schedule_id,version)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
-INSERT INTO sys_menu SELECT 2001, '认证类别', 2000, 1, 'category', 'course/category', '', '', 1, 0, 'C', '0', '0', 'business:course:category:list', '#', 'admin', SYSDATE(), '', NULL, ''
+INSERT INTO sys_menu SELECT 2001, '认证类别管理', 2000, 1, 'category', 'course/category', '', '', 1, 0, 'C', '0', '0', 'business:course:category:list', 'component', 'admin', SYSDATE(), '', NULL, ''
 WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_id=2001);
 INSERT INTO sys_menu SELECT 2002, '新增类别', 2001, 2, '', NULL, '', '', 1, 0, 'F', '0', '0', 'business:course:category:add', '#', 'admin', SYSDATE(), '', NULL, ''
 WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_id=2002);

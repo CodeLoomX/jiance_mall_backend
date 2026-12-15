@@ -62,4 +62,8 @@ public class HomeInitVO implements Serializable
     {
         this.recommendProducts = recommendProducts;
     }
+
+    private List<HomeProductCardVO> productShortcuts;
+    public List<HomeProductCardVO> getProductShortcuts() { return productShortcuts; }
+    public void setProductShortcuts(List<HomeProductCardVO> value) { productShortcuts = value; }
 }

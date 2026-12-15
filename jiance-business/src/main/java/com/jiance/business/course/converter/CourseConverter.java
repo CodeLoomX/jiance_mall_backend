@@ -37,6 +37,8 @@ public final class CourseConverter
         vo.setTeachingMode(course.getTeachingMode());
         vo.setClassType(course.getClassType());
         vo.setPriceFen(course.getPriceFen());
+        vo.setOnlinePayEnabled(course.getOnlinePayEnabled());
+        vo.setSaleVersion(course.getSaleVersion());
         vo.setHoursDesc(course.getHoursDesc());
         vo.setAudience(course.getAudience());
         vo.setDeliveryDesc(course.getDeliveryDesc());
@@ -52,7 +54,7 @@ public final class CourseConverter
             vo.setNearestDeadline(nearestSchedule.getDeadline() != null ? nearestSchedule.getDeadline()
                 : nearestSchedule.getStartDate().atTime(nearestSchedule.getStartTime()));
         }
-        if (available || "开班时刻待确认".equals(vo.getUnavailableReason()))
+        if (available || "时间待补全".equals(vo.getUnavailableReason()))
         {
             vo.setNearestStartDate(nearestSchedule.getStartDate());
             vo.setNearestScheduleName(nearestSchedule.getScheduleName());
@@ -75,6 +77,7 @@ public final class CourseConverter
 
         CourseScheduleVO vo = new CourseScheduleVO();
         vo.setId(schedule.getId());
+        vo.setVersion(schedule.getVersion());
         vo.setCourseId(schedule.getCourseId());
         vo.setCourseName(schedule.getCourseName());
         vo.setScheduleName(schedule.getScheduleName());
@@ -119,6 +122,8 @@ public final class CourseConverter
         vo.setTeachingMode(course.getTeachingMode());
         vo.setClassType(course.getClassType());
         vo.setPriceFen(course.getPriceFen());
+        vo.setOnlinePayEnabled(course.getOnlinePayEnabled());
+        vo.setSaleVersion(course.getSaleVersion());
         vo.setHoursDesc(course.getHoursDesc());
         vo.setAudience(course.getAudience());
         vo.setDeliveryDesc(course.getDeliveryDesc());
@@ -160,7 +165,7 @@ public final class CourseConverter
         String reason = schedule.getUnavailableReason();
         if (reason == null) return 0;
         if ("已满班".equals(reason)) return 1;
-        if ("开班时刻待确认".equals(reason)) return 2;
+        if ("时间待补全".equals(reason)) return 2;
         return "已开班".equals(reason) ? 4 : 3;
     }
 

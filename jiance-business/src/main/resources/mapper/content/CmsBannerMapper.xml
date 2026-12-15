@@ -119,6 +119,8 @@
           from cms_intro_config where del_flag='0' and title!='' and config_key in ('company_profile','craftsman_academy')
         union all select 'course_tab','','全部认证课程'
         union all select 'product_tab','','产品商城频道'
+        union all select 'product_detail',cast(id as char character set utf8mb4) collate utf8mb4_general_ci,name
+          from biz_product where del_flag='0' and status='1'
         union all select 'course_category',code,name from biz_course_category where status='1' and del_flag='0'
         union all select 'course_detail',cast(c.id as char character set utf8mb4) collate utf8mb4_general_ci,concat(k.name,' · ',c.name)
           from biz_course c join biz_course_category k on c.category=k.code

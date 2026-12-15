@@ -186,4 +186,11 @@ public class BizCourseSchedule extends BaseEntity
     public String getUnavailableReason() { return unavailableReason; }
     public void setUnavailableReason(String unavailableReason) { this.unavailableReason = unavailableReason; }
 
+    private Integer saleVersion;
+    public Integer getSaleVersion() { return saleVersion; }
+    public void setSaleVersion(Integer value) { saleVersion = value; }
+
+    private Integer mockCount;
+    public Integer getMockCount() { return mockCount; }
+    public void setMockCount(Integer value) { mockCount = value; }
 }

@@ -45,6 +45,10 @@ public class CategoryServiceImpl implements CategoryService
         {
             throw new ServiceException("请先解除首页快捷位 " + item.shortcut());
         }
+        // 与排序使用相同锁顺序，避免并发新增同名类别。
+        mapper.lockAllCodesOrdered();
+        if (mapper.countSameName(item.name().trim(), code) > 0)
+            throw new ServiceException("认证类别名称已存在，请换一个名称");
         if (code != null)
         {
             if (mapper.lockStatus(code) == null) throw new ServiceException("认证类别不存在");

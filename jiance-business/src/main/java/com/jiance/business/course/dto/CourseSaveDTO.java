@@ -194,4 +194,16 @@ public class CourseSaveDTO
     public String getClassType() { return classType; }
     public void setClassType(String classType) { this.classType = classType; }
 
+
+    private Boolean onlinePayEnabled;
+    public Boolean getOnlinePayEnabled() { return onlinePayEnabled; }
+    public void setOnlinePayEnabled(Boolean value) { onlinePayEnabled = value; }
+
+    private String changeReason;
+    public String getChangeReason() { return changeReason; }
+    public void setChangeReason(String value) { changeReason = value; }
+
+    private Integer version;
+    public Integer getVersion() { return version; }
+    public void setVersion(Integer value) { version = value; }
 }

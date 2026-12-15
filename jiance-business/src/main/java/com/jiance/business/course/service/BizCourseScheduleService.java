@@ -21,16 +21,9 @@ public interface BizCourseScheduleService
 
     int deleteSchedules(Long[] ids, String operator);
 
-    /** 查看某班期已报名学员名单（一期提示待接入） */
+    /** 查看某班期已报名学员名单 */
     List<ScheduleStudentVO> listScheduleStudents(Long scheduleId);
 
-    /** 乐观锁占用 1 个班期席位（预留供后续 order 模块复用） */
-    boolean lockSeat(Long scheduleId);
-
-    /** 释放 1 个班期席位（预留供后续关单/退费模块复用） */
-    void releaseSeat(Long scheduleId);
-
-    boolean lockSeat(Long courseId, Long scheduleId);
     List<String> conflicts(Long id, java.time.LocalDate date, String location);
 
 }

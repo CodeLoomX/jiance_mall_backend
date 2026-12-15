@@ -12,6 +12,7 @@ import com.jiance.business.content.vo.HomeVideoCardVO;
  */
 public interface ContentHomeMapper
 {
+    List<HomeProductCardVO> selectProductShortcuts();
     /** 查询首页热门推荐认证课程（上架且 is_home_recommend = 1） */
     List<HomeCourseCardVO> selectHomeHotCourses(@Param("limit") int limit);
 

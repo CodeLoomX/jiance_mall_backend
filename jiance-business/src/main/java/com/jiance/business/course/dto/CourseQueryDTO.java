@@ -56,4 +56,8 @@ public class CourseQueryDTO
     {
         this.isHomeRecommend = isHomeRecommend;
     }
+
+    private Boolean onlinePayEnabled;
+    public Boolean getOnlinePayEnabled() { return onlinePayEnabled; }
+    public void setOnlinePayEnabled(Boolean value) { onlinePayEnabled = value; }
 }

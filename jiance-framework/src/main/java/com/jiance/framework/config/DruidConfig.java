@@ -37,6 +37,7 @@ public class DruidConfig
     public DataSource masterDataSource(DruidProperties druidProperties)
     {
         DruidDataSource dataSource = DruidDataSourceBuilder.create().build();
+        dataSource.setConnectionInitSqls(java.util.List.of("SET time_zone = '+08:00'"));
         return druidProperties.dataSource(dataSource);
     }
 
@@ -46,6 +47,7 @@ public class DruidConfig
     public DataSource slaveDataSource(DruidProperties druidProperties)
     {
         DruidDataSource dataSource = DruidDataSourceBuilder.create().build();
+        dataSource.setConnectionInitSqls(java.util.List.of("SET time_zone = '+08:00'"));
         return druidProperties.dataSource(dataSource);
     }
 

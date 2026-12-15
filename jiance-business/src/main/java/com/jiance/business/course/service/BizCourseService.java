@@ -22,7 +22,7 @@ public interface BizCourseService
 
     int updateCourse(CourseSaveDTO dto, String operator);
 
-    int changeCourseStatus(Long id, String status, String operator);
+    int changeCourseStatus(Long id, String status, Integer version, String operator);
 
     int deleteCourses(Long[] ids, String operator);
 

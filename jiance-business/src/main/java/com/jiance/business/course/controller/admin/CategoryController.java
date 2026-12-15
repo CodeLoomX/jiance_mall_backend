@@ -30,7 +30,7 @@ public class CategoryController extends BaseController
         return getDataTable(service.list(false));
     }
 
-    @PreAuthorize("@ss.hasAnyPermi('business:course:list,business:course:schedule:list,business:content:banner:list')")
+    @PreAuthorize("@ss.hasAnyPermi('business:course:category:list,business:course:list,business:course:schedule:list,business:content:banner:list')")
     @GetMapping("/options")
     public AjaxResult options()
     {

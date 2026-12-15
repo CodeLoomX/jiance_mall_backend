@@ -151,4 +151,8 @@ public class CourseScheduleVO
     public String getUnavailableReason() { return unavailableReason; }
     public void setUnavailableReason(String unavailableReason) { this.unavailableReason = unavailableReason; }
 
+
+    private Integer version;
+    public Integer getVersion() { return version; }
+    public void setVersion(Integer value) { version = value; }
 }

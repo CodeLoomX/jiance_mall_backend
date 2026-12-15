@@ -75,4 +75,28 @@ public class HomeProductCardVO implements Serializable
     {
         this.iconUrl = iconUrl;
     }
+
+    private Integer saleVersion;
+    public Integer getSaleVersion() { return saleVersion; }
+    public void setSaleVersion(Integer value) { saleVersion = value; }
+
+    private Boolean onlinePayEnabled;
+    public Boolean getOnlinePayEnabled() { return onlinePayEnabled; }
+    public void setOnlinePayEnabled(Boolean value) { onlinePayEnabled = value; }
+
+    private String iconType;
+    public String getIconType() { return iconType; }
+    public void setIconType(String value) { iconType = value; }
+
+    private Integer priceFen;
+    public Integer getPriceFen() { return priceFen; }
+    public void setPriceFen(Integer value) { priceFen = value; }
+
+    private String unit;
+    public String getUnit() { return unit; }
+    public void setUnit(String value) { unit = value; }
+
+    private Integer shortcut;
+    public Integer getShortcut() { return shortcut; }
+    public void setShortcut(Integer value) { shortcut = value; }
 }

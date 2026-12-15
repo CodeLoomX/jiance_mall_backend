@@ -222,6 +222,7 @@ public class ContentBannerServiceImpl implements ContentBannerService
             row.setTargetLabel(label);
             if (label == null) row.setInvalidReason(switch (row.getJumpType())
             {
+                case "product_detail" -> "商品已下架或不存在";
                 case "course_detail" -> "课程已下架或不存在";
                 case "course_category" -> "类别已停用或不存在";
                 case "notice_detail" -> "公告未生效、已过期或已撤回";

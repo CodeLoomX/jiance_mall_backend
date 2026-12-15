@@ -11,8 +11,11 @@
         <result property="category"     column="category" />
         <result property="categoryName" column="category_name" />
         <result property="categoryIcon" column="category_icon" />
+        <result property="onlinePayEnabled" column="online_pay_enabled" />
+        <result property="saleVersion" column="sale_version" />
         <result property="priceFen"     column="price_fen" />
         <result property="hoursDesc"    column="hours_desc" />
+        <result property="classType" column="class_type" />
         <result property="teachingMode" column="teaching_mode" />
         <result property="deliveryDesc" column="delivery_desc" />
         <result property="coverUrl"     column="cover_url" />
@@ -23,6 +26,12 @@
         <result property="name"       column="name" />
         <result property="category"   column="category" />
         <result property="homeTag"    column="home_tag" />
+        <result property="onlinePayEnabled" column="online_pay_enabled"/>
+        <result property="saleVersion" column="sale_version"/>
+        <result property="iconType" column="icon_type"/>
+        <result property="priceFen" column="price_fen"/>
+        <result property="unit" column="unit"/>
+        <result property="shortcut" column="shortcut"/>
         <result property="priceLabel" column="price_label" />
         <result property="iconUrl"    column="icon_url" />
     </resultMap>
@@ -40,7 +49,7 @@
     </resultMap>
 
     <sql id="publicCourses">
-        select c.id,c.name,c.short_title,c.category,c.price_fen,c.hours_desc,c.teaching_mode,c.delivery_desc,c.cover_url,
+        select c.id,c.name,c.short_title,c.category,c.online_pay_enabled,c.sale_version,c.price_fen,c.hours_desc,c.teaching_mode,c.class_type,c.delivery_desc,c.cover_url,
                k.name category_name,k.icon_url category_icon
         from biz_course c join biz_course_category k on k.code=c.category
         where c.del_flag='0' and c.status='1' and k.del_flag='0' and k.status='1'
@@ -50,8 +59,12 @@
         and c.is_home_recommend=1 order by c.sort_order,c.id limit #{limit}
     </select>
 
+    <select id="selectProductShortcuts" resultMap="HomeProductCardResult">
+        select id, name, category, home_tag, price_label, icon_url, icon_type, online_pay_enabled, sale_version, price_fen, unit, shortcut from biz_product
+        where del_flag='0' and status='1' and shortcut is not null order by shortcut
+    </select>
     <select id="selectHomeRecommendProducts" resultMap="HomeProductCardResult">
-        select id, name, category, home_tag, price_label, icon_url
+        select id, name, category, home_tag, price_label, icon_url, icon_type, online_pay_enabled, sale_version, price_fen, unit, shortcut
         from biz_product
         where del_flag = '0'
           and status = '1'
@@ -69,13 +82,13 @@
     </select>
 
     <select id="searchProducts" resultMap="HomeProductCardResult">
-        select id, name, category, home_tag, price_label, icon_url
+        select id, name, category, home_tag, price_label, icon_url, icon_type, online_pay_enabled, sale_version, price_fen, unit, shortcut
         from biz_product
         where del_flag = '0'
           and status = '1'
           and (
               name like concat('%', #{keyword}, '%')
-              or home_tag like concat('%', #{keyword}, '%')
+              or tags like concat('%', #{keyword}, '%') or category like concat('%', #{keyword}, '%') or home_tag like concat('%', #{keyword}, '%')
               or intro like concat('%', #{keyword}, '%')
           )
         order by is_home_recommend desc, sort_order asc, id desc

@@ -21,4 +21,8 @@ public class CourseStatusDTO
     {
         this.status = status;
     }
+
+    private Integer version;
+    public Integer getVersion() { return version; }
+    public void setVersion(Integer value) { version = value; }
 }
