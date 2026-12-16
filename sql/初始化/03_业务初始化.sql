@@ -162,7 +162,7 @@ CREATE TABLE biz_course (
 DROP TABLE IF EXISTS biz_course_schedule;
 CREATE TABLE biz_course_schedule (
     id             BIGINT        NOT NULL AUTO_INCREMENT COMMENT '主键 ID',
-    course_id      BIGINT        NOT NULL                COMMENT '关联 biz_course.id',
+    course_id      BIGINT        NULL                    COMMENT '原班期所属课程，独立组班为空',
     schedule_name  VARCHAR(100)  NOT NULL                COMMENT '班期名称（如：近期线下班 / 12月周末精讲班）',
     start_date     DATE          NOT NULL                COMMENT '开班日期',
     location       VARCHAR(150)  NOT NULL                COMMENT '实训室地点',

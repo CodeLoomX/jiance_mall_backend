@@ -23,6 +23,9 @@ import com.jiance.common.core.controller.BaseController;
 import com.jiance.common.core.domain.AjaxResult;
 import com.jiance.common.core.page.TableDataInfo;
 import com.jiance.common.enums.BusinessType;
+import com.jiance.common.exception.ServiceException;
+import com.jiance.common.utils.SecurityUtils;
+import java.util.Objects;
 
 /**
  * 开班计划管理端接口
@@ -43,6 +46,9 @@ public class CourseScheduleController extends BaseController
     @GetMapping("/list")
     public TableDataInfo list(ScheduleQueryDTO query)
     {
+        if (query.isUnmatchedOnly() && (!SecurityUtils.hasPermi("business:course:schedule:students")
+                || !SecurityUtils.hasPermi("business:scope:course")))
+            throw new ServiceException("没有查看学员名单的权限",403);
         startPage();
         List<BizCourseSchedule> list = scheduleService.listAdminSchedules(query);
         return getDataTable(list);
@@ -57,24 +63,30 @@ public class CourseScheduleController extends BaseController
     }
 
     /** 查看某班期已报名学员名单 */
-    @PreAuthorize("@ss.hasPermi('business:course:schedule:students')")
+    @PreAuthorize("@ss.hasPermi('business:course:schedule:students') and @ss.hasPermi('business:scope:course')")
     @GetMapping("/{id}/students")
     public AjaxResult listStudents(@PathVariable Long id)
     {
-        return success(scheduleService.listScheduleStudents(id));
+        var roster = scheduleService.getRoster(id);
+        var plan = roster.plan();
+        return success(roster.students()).put("registered", roster.registered()).put("unmatched", roster.unmatched())
+            .put("scheduleName", plan.getScheduleName()).put("courseId", plan.getCourseId())
+            .put("enrollStatus", plan.getEnrollStatus()).put("unavailableReason", plan.getUnavailableReason());
     }
 
-    @PreAuthorize("@ss.hasPermi('business:course:schedule:students') and @ss.hasPermi('business:course:schedule:export')")
+    @PreAuthorize("@ss.hasPermi('business:course:schedule:students') and @ss.hasPermi('business:scope:course') and @ss.hasPermi('business:course:schedule:export')")
     @Log(title="导出学员名单",businessType=BusinessType.EXPORT,isSaveRequestData=false)
     @PostMapping("/{id}/students/export")
     public void export(@PathVariable Long id,HttpServletResponse response) throws IOException {
-        var plan=scheduleService.getAdminScheduleById(id);
-        try (var sheet=new BusinessSheet("学员名单","课程","班期","开班时间","学员","联系电话","订单号","渠道","状态","备注")) {
-            for (var student:scheduleService.listScheduleStudents(id)) {
-                sheet.append(plan.getCourseName(),plan.getScheduleName(),plan.getStartDate()+
+        var roster = scheduleService.getRoster(id);
+        var plan = roster.plan();
+        try (var sheet=new BusinessSheet("学员名单","课程","班期","开班时间","学员","联系电话","订单号","渠道","状态","备注","客户 ID","收款时间")) {
+            for (var student:roster.students()) {
+                sheet.append(student.getItemName(),plan.getScheduleName(),plan.getStartDate()+
                     (plan.getStartTime()==null ? "" : " "+plan.getStartTime()),student.getStudentName(),
                     student.getStudentPhone(),student.getOrderNo(),BusinessSheet.label(student.getPayMethod()),
-                    BusinessSheet.label(student.getOrderStatus()),student.getBuyerRemark());
+                    BusinessSheet.label(student.getOrderStatus()),student.getBuyerRemark(),
+                    Objects.toString(student.getMemberId(),"访客"),student.getPayTime());
             }
             sheet.write(response);
         }

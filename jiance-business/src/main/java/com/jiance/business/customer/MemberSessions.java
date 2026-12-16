@@ -1,6 +1,7 @@
 package com.jiance.business.customer;
 
 import com.jiance.business.order.TradeData;
+import com.jiance.business.order.PaymentMode;
 import com.jiance.common.exception.ServiceException;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Duration;
@@ -22,8 +23,10 @@ public class MemberSessions {
     private static final String ACTIVE = "jiance:mp:active:";
     private final StringRedisTemplate redis;
     private final TradeData db;
+    private final boolean local;
 
-    public MemberSessions(StringRedisTemplate redis, TradeData db) {
+    public MemberSessions(StringRedisTemplate redis, TradeData db, PaymentMode payment) {
+        this.local=payment.local();
         this.redis=redis;
         this.db=db;
     }
@@ -66,8 +69,10 @@ public class MemberSessions {
         if (value==null) return null;
         String[] pair=value.split(":");
         Session session=new Session(Long.parseLong(pair[0]),Integer.parseInt(pair[1]));
-        if (db.count("select count(*) from trade_member where id=? and status='1' and del_flag='0' and session_version=?",
-                session.id(),session.version())!=1) {
+        if (db.count("""
+                select count(*) from trade_member where id=? and customer_source='wechat' and status='1' and del_flag='0'
+                and session_version=? and (? or appid<>'local-demo')
+                """,session.id(),session.version(),local)!=1) {
             logout(session.id(),token);
             return null;
         }

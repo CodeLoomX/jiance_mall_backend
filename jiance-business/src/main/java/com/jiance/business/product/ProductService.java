@@ -6,6 +6,7 @@ import com.jiance.business.content.service.ContentCacheService;
 import com.jiance.business.order.TradeData;
 import com.jiance.common.core.domain.AjaxResult;
 import com.jiance.common.exception.ServiceException;
+import com.jiance.business.contact.ContactBook;
 import java.util.*;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -17,10 +18,11 @@ public class ProductService {
     public record Product(Long id,Integer version,String name,String category,String intro,String content,
         String homeTag,String tags,String subLabel,String iconUrl,String iconType,String priceLabel,
         @com.fasterxml.jackson.databind.annotation.JsonDeserialize(using=com.jiance.business.course.dto.StrictInteger.class)
-        Integer priceFen,String unit,String deliveryDesc,boolean onlinePayEnabled,String advisorName,
-        String advisorPhone,String advisorWechat,String qrcodeUrl,List<Spec> specs,Integer shortcut,
+        Integer priceFen,String unit,String deliveryDesc,boolean onlinePayEnabled,Long contactId,
+        List<Spec> specs,Integer shortcut,
         int isHomeRecommend,int sortOrder,String changeReason) {}
     public record Publish(int version,String status) {}
+    private final ContactBook contacts;
     private final TradeData db;
     private final ContentCacheService cache;
     private static final String PUBLIC = """
@@ -28,7 +30,8 @@ public class ProductService {
         delivery_desc,online_pay_enabled,tags,shortcut,specs,sale_version,is_home_recommend
         """;
 
-    public ProductService(TradeData db,ContentCacheService cache) {
+    public ProductService(TradeData db,ContentCacheService cache,ContactBook contacts) {
+        this.contacts=contacts;
         this.db=db;
         this.cache=cache;
     }
@@ -46,10 +49,19 @@ public class ProductService {
     }
 
     public Map<String,Object> detail(long id,boolean admin,boolean lock) {
-        String fields=admin?"*":PUBLIC+",content,advisor_name,advisor_phone,advisor_wechat,qrcode_url";
+        String fields=admin?"*":PUBLIC+",content,contact_id";
         var row=db.one("select "+fields+" from biz_product where del_flag='0' and id=?"+
             (admin?"":" and status='1'")+(lock?" for update":""),id);
         if (row==null) throw new ServiceException("商品已下架或不存在",404);
+        if (!admin) {
+            var advisor = contacts.advisor((Long) row.remove("contactId"));
+            if (advisor != null) {
+                row.put("advisorName",advisor.advisorName());
+                row.put("advisorPhone",advisor.advisorPhone());
+                row.put("advisorWechat",advisor.advisorWechat());
+                row.put("qrcodeUrl",advisor.qrcodeUrl());
+            }
+        }
         return decode(row);
     }
 
@@ -79,9 +91,6 @@ public class ProductService {
     public void save(Product item,String operator) {
         String name=required(item.name(),100,"商品名称"), category=required(item.category(),40,"分类");
         String unit=clean(item.unit(),30), delivery=clean(item.deliveryDesc(),500), price=clean(item.priceLabel(),60);
-        String phone=clean(item.advisorPhone(),32);
-        if (!phone.isBlank() && !phone.matches("1[3-9][0-9]{9}|0[0-9]{2,3}-?[0-9]{7,8}|(?:400|800)-?[0-9]{3}-?[0-9]{4}"))
-            throw new ServiceException("请填写正确的顾问电话",400);
         if (item.shortcut()!=null && !Set.of(1,2).contains(item.shortcut())) throw new ServiceException("快捷位无效");
         if (item.priceFen()!=null && item.priceFen()<0) throw new ServiceException("金额不能为负数");
         if (item.onlinePayEnabled()) validatePrice(item.priceFen(),unit,delivery);
@@ -90,30 +99,32 @@ public class ProductService {
         if (specs.size()>40) throw new ServiceException("最多 40 行参数");
         var values=new ArrayList<>(Arrays.asList(name,category,clean(item.intro(),800),clean(item.content(),10000),
             clean(item.homeTag(),60),clean(item.tags(),250),clean(item.subLabel(),100),clean(item.iconUrl(),500),
-            clean(item.iconType(),30),price,item.priceFen(),unit,delivery,item.onlinePayEnabled(),clean(item.advisorName(),50),
-            phone,clean(item.advisorWechat(),80),clean(item.qrcodeUrl(),500),JSON.toJSONString(specs),item.shortcut(),
+            clean(item.iconType(),30),price,item.priceFen(),unit,delivery,item.onlinePayEnabled(),item.contactId(),
+            JSON.toJSONString(specs),item.shortcut(),
             item.isHomeRecommend()==1?1:0,item.sortOrder(),operator));
         String fields="""
             name=?,category=?,intro=?,content=?,home_tag=?,tags=?,sub_label=?,icon_url=?,icon_type=?,
-            price_label=?,price_fen=?,unit=?,delivery_desc=?,online_pay_enabled=?,advisor_name=?,
-            advisor_phone=?,advisor_wechat=?,qrcode_url=?,specs=?,shortcut=?,is_home_recommend=?,sort_order=?,update_by=?
+            price_label=?,price_fen=?,unit=?,delivery_desc=?,online_pay_enabled=?,contact_id=?,
+            advisor_name='',advisor_phone='',advisor_wechat='',qrcode_url='',specs=?,shortcut=?,is_home_recommend=?,sort_order=?,update_by=?
             """;
         try {
             if (item.id()==null) {
+                contacts.check(item.contactId(),false);
                 values.add(operator);
                 db.update("insert into biz_product set "+fields+",create_by=?",values.toArray());
+                db.event("product",db.count("select last_insert_id()"),null,operator,"新增商品",name);
             } else {
                 var row=detail(item.id(),true,true);
                 checkVersion(row,item.version());
                 boolean terms=!Objects.equals(item.priceFen(),row.get("priceFen")) || !price.equals(row.get("priceLabel"))
                     || !unit.equals(row.get("unit")) || !specs.equals(row.get("specs"));
                 if ("1".equals(row.get("status")) && terms) throw new ServiceException("请先下架商品再调整价格或配置");
-                if ("1".equals(row.get("status")) && !item.onlinePayEnabled())
-                    db.requireAdvisor(phone,item.advisorWechat(),item.qrcodeUrl());
+                contacts.check(item.contactId(), "1".equals(row.get("status")) && !item.onlinePayEnabled());
                 boolean changed=terms || !name.equals(row.get("name")) || enabled(row)!=item.onlinePayEnabled() || !delivery.equals(row.get("deliveryDesc"));
                 values.add(changed?1:0);
                 values.add(item.id());
                 db.update("update biz_product set "+fields+",version=version+1,sale_version=sale_version+? where id=?",values.toArray());
+                db.event("product",item.id(),null,operator,"修改商品",name);
                 if (enabled(row)!=item.onlinePayEnabled())
                     db.event("product",item.id(),null,operator,item.onlinePayEnabled()?"开启在线支付":"关闭在线支付",clean(item.changeReason(),300));
                 if (terms) db.event("product",item.id(),null,operator,"调整价格或配置",
@@ -133,7 +144,7 @@ public class ProductService {
         if ("1".equals(body.status()) && enabled(row))
             validatePrice((Integer)row.get("priceFen"),(String)row.get("unit"),(String)row.get("deliveryDesc"));
         if ("1".equals(body.status()) && !enabled(row))
-            db.requireAdvisor(row.get("advisorPhone"),row.get("advisorWechat"),row.get("qrcodeUrl"));
+            contacts.check((Long) row.get("contactId"),true);
         db.update("update biz_product set status=?,version=version+1,sale_version=sale_version+1,update_by=? where id=?",body.status(),actor,id);
         db.event("product",id,null,actor,"1".equals(body.status())?"上架":"下架","");
         cache.evictHomeInit();
@@ -146,6 +157,7 @@ public class ProductService {
         if (db.count("select count(*) from trade_order where product_id=?",id)>0)
             throw new ServiceException("商品已有历史订单，请保留下架记录");
         db.update("update biz_product set del_flag='2',shortcut=null,update_by=? where id=?",actor,id);
+        db.event("product",id,null,actor,"删除商品",row.get("name").toString());
         cache.evictHomeInit();
     }
 }

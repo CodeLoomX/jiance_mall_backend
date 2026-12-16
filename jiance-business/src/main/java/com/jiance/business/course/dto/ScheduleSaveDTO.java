@@ -15,8 +15,7 @@ public class ScheduleSaveDTO
     /** 主键 ID（修改时必填） */
     private Long id;
 
-    /** 关联课程 ID */
-    @NotNull(message = "请选择所属课程")
+    /** 仅保留原班期和历史补录的所属课程。 */
     private Long courseId;
 
     /** 班期名称 */
@@ -116,6 +115,10 @@ public class ScheduleSaveDTO
     private java.time.LocalDateTime deadline;
     public java.time.LocalDateTime getDeadline() { return deadline; }
     public void setDeadline(java.time.LocalDateTime deadline) { this.deadline = deadline; }
+
+    private boolean historical;
+    public boolean isHistorical() { return historical; }
+    public void setHistorical(boolean historical) { this.historical = historical; }
 
     private Boolean enrollmentOpen;
     public Boolean getEnrollmentOpen() { return enrollmentOpen; }

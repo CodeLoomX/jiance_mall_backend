@@ -15,8 +15,9 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import com.jiance.common.config.JianceConfig;
 import com.jiance.common.core.domain.AjaxResult;
+import com.jiance.common.exception.ServiceException;
 import com.jiance.common.utils.StringUtils;
-import com.jiance.business.storage.ImageStorage;
+import com.jiance.business.storage.ImageLibrary;
 import com.jiance.common.utils.file.FileUtils;
 import com.jiance.framework.config.ServerConfig;
 
@@ -35,7 +36,7 @@ public class CommonController
     private ServerConfig serverConfig;
 
     @Autowired
-    private ImageStorage images;
+    private ImageLibrary images;
 
     private static final String FILE_DELIMITER = ",";
 
@@ -80,7 +81,7 @@ public class CommonController
         try
         {
             // 上传并返回新文件名称
-            String fileName = images.upload(file, false);
+            String fileName = images.upload(file);
             String url = serverConfig.getUrl() + fileName;
             AjaxResult ajax = AjaxResult.success();
             ajax.put("url", url);
@@ -88,6 +89,10 @@ public class CommonController
             ajax.put("newFileName", FileUtils.getName(fileName));
             ajax.put("originalFilename", file.getOriginalFilename());
             return ajax;
+        }
+        catch (ServiceException e)
+        {
+            throw e;
         }
         catch (Exception e)
         {
@@ -110,7 +115,7 @@ public class CommonController
             for (MultipartFile file : files)
             {
                 // 上传并返回新文件名称
-                String fileName = images.upload(file, false);
+                String fileName = images.upload(file);
                 String url = serverConfig.getUrl() + fileName;
                 urls.add(url);
                 fileNames.add(fileName);
@@ -123,6 +128,10 @@ public class CommonController
             ajax.put("newFileNames", StringUtils.join(newFileNames, FILE_DELIMITER));
             ajax.put("originalFilenames", StringUtils.join(originalFilenames, FILE_DELIMITER));
             return ajax;
+        }
+        catch (ServiceException e)
+        {
+            throw e;
         }
         catch (Exception e)
         {

@@ -1,6 +1,7 @@
 package com.jiance.business.order;
 
 import com.jiance.business.report.BusinessSheet;
+import com.jiance.business.inquiry.VisitService;
 import com.jiance.common.annotation.Log;
 import com.jiance.common.enums.BusinessType;
 import jakarta.servlet.http.HttpServletResponse;
@@ -26,27 +27,89 @@ public class TradeAdminController {
     private final OrderService orders;
     private final OfflineOrders offline;
 
-    public TradeAdminController(TradeData db,OrderService orders,OfflineOrders offline) {
+    private final VisitService visits;
+    private final ClassAssignmentService assignments;
+
+    private static final String CAN_ASSIGN = "@ss.hasPermi('business:order:handle') and @ss.hasPermi('business:order:list') and "
+        + "@ss.hasPermi('business:scope:course') and @ss.hasPermi('business:course:schedule:list')";
+
+    @PostMapping("/order/assign")
+    @PreAuthorize(CAN_ASSIGN)
+    @Log(title="分配班级",businessType=BusinessType.UPDATE,isSaveRequestData=false)
+    public AjaxResult assign(@RequestBody ClassAssignmentService.Assignment request) {
+        assignments.change(request, false, SecurityUtils.getUsername());
+        return success();
+    }
+
+    @PostMapping("/order/unassign")
+    @PreAuthorize(CAN_ASSIGN)
+    @Log(title="取消排班",businessType=BusinessType.UPDATE,isSaveRequestData=false)
+    public AjaxResult unassign(@RequestBody ClassAssignmentService.Assignment request) {
+        assignments.change(request, true, SecurityUtils.getUsername());
+        return success();
+    }
+
+    public TradeAdminController(TradeData db,OrderService orders,OfflineOrders offline,VisitService visits,ClassAssignmentService assignments) {
+        this.assignments=assignments;
+        this.visits=visits;
         this.db=db;
         this.orders=orders;
         this.offline=offline;
     }
 
+    /** 历史筛选与可补录项目分开。保留软删除记录，主表已缺失时使用单据快照。 */
+    @GetMapping("/order/items")
+    @PreAuthorize("@ss.hasPermi('business:order:list')")
+    public AjaxResult items() {
+        var scope = TradeScope.current();
+        var result = new ArrayList<Map<String,Object>>();
+        if (scope.courses()) result.addAll(itemOptions("course"));
+        if (scope.products()) result.addAll(itemOptions("product"));
+        return success(result);
+    }
+
+    private List<Map<String,Object>> itemOptions(String type) {
+        // type 仅由上方两个固定分支传入。
+        return db.list("""
+            select ? as type,i.id,i.name,case when i.del_flag<>'0' then 'deleted'
+              when i.status='1' then 'online' else 'offline' end as state
+            from biz_%1$s i
+            union all
+            select ?,h.id,coalesce(max(h.name),'历史项目'),'deleted' from (
+              select %1$s_id as id,item_name as name from trade_order where biz_type=? and del_flag='0'
+              union all select item_id,item_name from trade_inquiry where kind=?
+            ) h left join biz_%1$s i on i.id=h.id
+            where h.id is not null and i.id is null group by h.id
+            order by id desc
+            """.formatted(type),type,type,type,type);
+    }
+
     @GetMapping("/order/manual/options")
     @PreAuthorize("@ss.hasPermi('business:order:manual')")
     public AjaxResult options(@RequestParam String type,@RequestParam(defaultValue="") String keyword,
-                              @RequestParam(required=false) Long itemId) {
-        return success(offline.options(type,keyword,itemId));
+                              @RequestParam(required=false) Long itemId,@RequestParam(required=false) Long scheduleId,
+                              @RequestParam(defaultValue="false") boolean historical) {
+        requireManual(type,historical);
+        return success(offline.options(type,keyword,itemId,scheduleId,historical));
     }
 
     @PostMapping("/order/manual")
     @PreAuthorize("@ss.hasPermi('business:order:manual')")
+    @Log(title="线下收款登记",businessType=BusinessType.INSERT,isSaveRequestData=false,isSaveResponseData=false)
     public AjaxResult manual(@RequestBody OfflineOrders.Entry body) {
+        requireManual(body.type(),body.historical());
         return success(offline.create(body,SecurityUtils.getUsername()));
+    }
+
+    private void requireManual(String type, boolean historical) {
+        TradeScope.current().require(type);
+        if (historical && !SecurityUtils.hasPermi("business:order:history"))
+            throw new ServiceException("没有历史补录权限",403);
     }
 
     @PostMapping("/order/{id}/void")
     @PreAuthorize("@ss.hasPermi('business:order:void')")
+    @Log(title="撤销补录",businessType=BusinessType.UPDATE,isSaveRequestData=false,isSaveResponseData=false)
     public AjaxResult revoke(@PathVariable long id,@RequestBody Action body) {
         offline.close(id,body.note(),SecurityUtils.getUsername(),false);
         return success();
@@ -54,6 +117,7 @@ public class TradeAdminController {
 
     @PostMapping("/order/{id}/offline-refund")
     @PreAuthorize("@ss.hasPermi('business:order:refund') and @ss.hasPermi('business:order:manual')")
+    @Log(title="线下退款登记",businessType=BusinessType.UPDATE,isSaveRequestData=false,isSaveResponseData=false)
     public AjaxResult recordRefund(@PathVariable long id,@RequestBody Action body) {
         offline.close(id,body.note(),SecurityUtils.getUsername(),true);
         return success();
@@ -67,9 +131,7 @@ public class TradeAdminController {
             "=? and order_status not in ('completed','refunded','closed','voided')",id);
         long banners=db.count("select count(*) from cms_banner where del_flag='0' and status='1' and jump_type=? and jump_target=?",
             kind+"_detail",Long.toString(id));
-        long schedules=kind.equals("course")?db.count(
-            "select count(*) from biz_course_schedule where del_flag='0' and course_id=? and enrollment_open=1",id):0;
-        return success(Map.of("pending",pending,"banners",banners,"schedules",schedules));
+        return success(Map.of("pending",pending,"banners",banners));
     }
 
     private String table(String kind) {
@@ -86,38 +148,53 @@ public class TradeAdminController {
     public AjaxResult list(@PathVariable String kind,@RequestParam Map<String,String> q,
                            @RequestParam(defaultValue="1") int pageNum,@RequestParam(defaultValue="10") int pageSize) {
         var query=query(kind,q);
-        var result=db.page(query.fields(),query.from(),query.filter(),"t.id desc",pageNum,pageSize);
-        ((List<Map<String,Object>>)result.get("rows")).forEach(r -> r.put("phone", mask(r.get("phone"))));
+        var result=db.page(query.fields(),query.from(),query.filter(),query.orderBy(),pageNum,pageSize);
+        ((List<Map<String,Object>>)result.get("rows")).forEach(r -> {
+            r.put("phone", mask(r.get("phone")));
+            maskFields(r,"buyerRemark");
+        });
         return result;
     }
 
-    private record Query(String fields,String from,Filter filter) {}
+    private record Query(String fields,String from,Filter filter,String orderBy) {}
 
     private Query query(String kind,Map<String,String> q) {
         boolean order=kind.equals("order");
+        var scope=TradeScope.current();
         Filter f=new Filter().equal("t.member_id",q.get("memberId")).equal("e.actor",q.get("actor"));
+        f.where(order?scope.orders("t."):scope.inquiries("t."));
+        if ("1".equals(q.get("unlinked"))) f.where("t.member_id is null");
+        if (!q.getOrDefault("itemId","").isBlank()) {
+            String type=q.get("type");
+            if (!"course".equals(type) && !"product".equals(type)) throw new ServiceException("请选择课程或商品",400);
+            scope.require(type);
+            f.equal(!order?"t.item_id":"course".equals(type)?"t.course_id":"t.product_id",q.get("itemId"));
+        }
         if (order) {
-            f.where("t.del_flag='0'").equal("t.pay_method",q.get("method"));
-            if ("1".equals(q.get("todo"))) f.where("(t.pay_status='refunding' or (t.pay_status='paid' and t.order_status in ('pending_confirm','pending_delivery')))");
-            f.search(q.get("keyword"),"t.student_name","t.student_phone","t.order_no","t.item_name","t.schedule_name","t.member_id")
+            f.where("t.del_flag='0'").equal("t.historical",q.get("historical")).equal("t.pay_method",q.get("method"));
+            if ("1".equals(q.get("todo"))) f.where(TradeTasks.ORDER_TODO);
+            if ("1".equals(q.get("unassigned")) || "pending_schedule".equals(q.get("status")))
+                f.where("t.biz_type='course' and t.pay_status='paid' and t.order_status='pending_schedule' and t.schedule_id is null");
+            f.search(q.get("keyword"),"t.student_name","t.student_phone","t.order_no","t.item_name","t.schedule_name","p.schedule_name","t.member_id")
                 .equal("t.order_status",q.get("status")).equal("t.pay_status",q.get("pay"))
                 .equal("t.biz_type",q.get("type")).equal("t.schedule_id",q.get("scheduleId"));
         } else {
+            if ("1".equals(q.get("todo"))) f.where(TradeTasks.INQUIRY_TODO);
             f.search(q.get("keyword"),"t.name","t.phone","t.item_name","t.member_id").equal("t.status",q.get("status"))
                 .equal("t.kind",q.get("type"));
         }
         String date=order?"t.pay_time":"t.create_time";
         if (!q.getOrDefault("from","").isBlank()) f.where(date+">=?",q.get("from"));
         if (!q.getOrDefault("to","").isBlank()) f.where(date+"<date_add(?,interval 1 day)",q.get("to"));
-        if ("1".equals(q.get("due"))) f.where("e.next_time is not null and e.next_time<=now() and " +
-            (order ? "t.order_status not in ('completed','voided','closed','refunded')" : "t.status='callback'"));
+        if ("1".equals(q.get("due"))) f.where(order?TradeTasks.ORDER_DUE:TradeTasks.INQUIRY_DUE);
         String fields=order?"""
-            t.order_no,t.biz_type,t.student_name as name,t.student_phone as phone,t.amount_fen,t.paid_fen,t.expire_time,
-            t.schedule_name,t.start_date,t.pay_method,t.pay_status,t.order_status,t.pay_time,t.refund_time,t.close_time,
-            """:"t.kind,t.name,t.phone,t.status,t.visit_date,";
-        String from=table(kind)+" t left join trade_event e on e.id=(select max(id) from trade_event where subject='"
-            +kind+"' and target_id=t.id and action='联系跟进')";
-        return new Query(fields+"t.id,t.member_id,t.item_name,t.create_time,e.actor,e.next_time",from,f);
+            t.order_no,t.biz_type,t.historical,t.student_name as name,t.student_phone as phone,t.amount_fen,t.paid_fen,t.expire_time,
+            t.buyer_remark,t.course_id,t.schedule_id,coalesce(p.schedule_name,t.schedule_name) schedule_name,
+            coalesce(p.start_date,t.start_date) start_date,t.pay_method,t.pay_status,t.order_status,t.pay_time,t.refund_time,t.close_time,
+            """:"t.kind,t.name,t.phone,t.status,t.visit_date,t.reception_time,t.visit_version,";
+        String from=table(kind)+TradeTasks.followJoin(kind);
+        if (order) from+=" left join biz_course_schedule p on p.id=t.schedule_id ";
+        return new Query(fields+"t.id,t.member_id,t.item_name,t.create_time,e.actor,e.next_time",from,f,date+" desc,t.id desc");
     }
 
     @PostMapping("/{kind:order|inquiry}/export")
@@ -127,30 +204,35 @@ public class TradeAdminController {
         var query=query(kind,q);
         if ("order".equals(kind)) {
             try (var sheet=new BusinessSheet("交易订单","订单号","类型","项目","班期","姓名","联系电话","收款方式","订单金额（元）",
-                    "实收（元）","支付状态","办理状态","跟进人","创建时间","收款时间","退款时间","撤销时间")) {
-                db.scan(query.fields(),query.from(),query.filter(),"t.id desc",r -> {
+                    "实收（元）","支付状态","办理状态","跟进人","创建时间","收款时间","退款时间","撤销时间","客户 ID","历史补录")) {
+                db.scan(query.fields(),query.from(),query.filter(),query.orderBy(),r -> {
                     boolean received=!"mock".equals(r.get("payMethod")) && Set.of("paid","refunding").contains(r.get("payStatus"));
                     sheet.append(r.get("orderNo"),label(r.get("bizType")),r.get("itemName"),r.get("scheduleName"),
                         r.get("name"),mask(r.get("phone")),label(r.get("payMethod")),yuan(r.get("amountFen")),
                         yuan(received?r.get("paidFen"):0),label(r.get("payStatus")),label(r.get("orderStatus")),
-                        r.get("actor"),r.get("createTime"),r.get("payTime"),r.get("refundTime"),r.get("closeTime"));
+                        r.get("actor"),r.get("createTime"),r.get("payTime"),r.get("refundTime"),r.get("closeTime"),Objects.toString(r.get("memberId"),""),
+                        Boolean.TRUE.equals(r.get("historical")) || "1".equals(String.valueOf(r.get("historical")))?"是":"否");
                 });
                 sheet.write(response);
             }
         } else {
             try (var sheet=new BusinessSheet("联系申请","申请 ID","类型","项目","姓名","联系电话","需求","状态",
-                    "预约日期","跟进人","回访时间","创建时间")) {
-                db.scan(query.fields()+",t.detail",query.from(),query.filter(),"t.id desc",r -> sheet.append(
+                    "预约日期","接待时间","接待地址","接待说明","跟进人","回访时间","创建时间","客户 ID")) {
+                db.scan(query.fields()+",t.detail,t.reception_address,t.reception_note",query.from(),query.filter(),query.orderBy(),r -> sheet.append(
                     r.get("id").toString(),label(r.get("kind")),r.get("itemName"),r.get("name"),mask(r.get("phone")),
-                    r.get("detail"),label(r.get("status")),r.get("visitDate"),r.get("actor"),r.get("nextTime"),r.get("createTime")));
+                    r.get("detail"),"visit".equals(r.get("kind")) && "pending".equals(r.get("status"))?"待确认":label(r.get("status")),
+                    r.get("visitDate"),r.get("receptionTime"),r.get("receptionAddress"),r.get("receptionNote"),
+                    r.get("actor"),r.get("nextTime"),r.get("createTime"),Objects.toString(r.get("memberId"),"")));
                 sheet.write(response);
             }
         }
     }
 
     private Map<String,Object> find(String kind,long id,boolean lock) {
-        var row=db.one("select * from "+table(kind)+" where id=?"+(lock?" for update":""),id);
+        var row=db.one("select * from "+table(kind)+" where id=?"+("order".equals(kind)?" and del_flag='0'":"")+
+            (lock?" for update":""),id);
         if (row==null) throw new ServiceException("记录不存在",404);
+        TradeScope.current().require(row.get("order".equals(kind)?"bizType":"kind"));
         return row;
     }
 
@@ -159,19 +241,29 @@ public class TradeAdminController {
     public AjaxResult detail(@PathVariable String kind,@PathVariable long id) {
         var row=find(kind,id,false);
         row.remove("requestKey");
+        if (row.get("memberId")!=null && SecurityUtils.hasPermi("business:customer:query")) {
+            row.put("customerArchived",db.count("select count(*) from trade_member where id=? and del_flag='0'",
+                row.get("memberId"))==0);
+        }
         if ("order".equals(kind)) {
             row.put("name",row.remove("studentName"));
             row.put("phone",row.remove("studentPhone"));
             row.put("snapshot",JSON.parseObject((String)row.get("snapshot")));
             if (row.get("scheduleId")!=null) row.put("current",db.one(
-                "select start_date,start_time,location,schedule_name from biz_course_schedule where id=?",row.get("scheduleId")));
+                "select start_date,start_time,location,schedule_name,version,timestamp(start_date,start_time)>timestampadd(hour,8,utc_timestamp()) as future from biz_course_schedule where id=?",row.get("scheduleId")));
         }
         if ("inquiry".equals(kind)) {
             var linked=db.one("select id,order_no from trade_order where source_inquiry_id=?",id);
             if (linked!=null) row.put("linkedOrder",linked);
         }
         row.put("phone",mask(row.get("phone")));
-        row.put("events",db.list("select actor,action,detail,next_time,create_time from trade_event where subject=? and target_id=? order by id desc",kind,id));
+        maskFields(row,"buyerRemark","detail","deliveryNote");
+        // 改期表单复用接待说明，向办理人员保留原文，防止把脱敏结果写回。
+        if ("visit".equals(row.get("kind")) && !SecurityUtils.hasPermi("business:order:visit"))
+            maskFields(row,"receptionNote","receptionAddress");
+        var events=db.list("select actor,action,detail,next_time,create_time from trade_event where subject=? and target_id=? order by id desc",kind,id);
+        events.forEach(event -> maskFields(event,"detail"));
+        row.put("events",events);
         return success(row);
     }
 
@@ -181,6 +273,14 @@ public class TradeAdminController {
         var row=find(kind,id,false);
         db.event(kind,id,(Long)row.get("memberId"),SecurityUtils.getUsername(),"查看电话","");
         return success(Map.of("phone",row.get(kind.equals("order")?"studentPhone":"phone")));
+    }
+
+    @PostMapping("/inquiry/{id}/visit")
+    @PreAuthorize("@ss.hasPermi('business:order:visit') and @ss.hasPermi('business:scope:visit')")
+    @Log(title="到访安排",businessType=BusinessType.UPDATE,isSaveRequestData=false,isSaveResponseData=false)
+    public AjaxResult visit(@PathVariable long id,@RequestBody VisitService.Arrangement body) {
+        visits.arrange(id,body,SecurityUtils.getUsername());
+        return success();
     }
 
     @PostMapping("/{kind:order|inquiry}/{id}/follow")
@@ -200,6 +300,7 @@ public class TradeAdminController {
             }
         }
         if (kind.equals("inquiry")) {
+            if ("visit".equals(row.get("kind"))) throw new ServiceException("请在接待安排中办理预约",409);
             if ("closed".equals(row.get("status"))) throw new ServiceException("申请已结束");
             if (!Set.of("contacted","callback","closed").contains(clean(body.status(),20))) throw new ServiceException("请选择跟进状态");
             if ("callback".equals(body.status()) && next.isBlank()) throw new ServiceException("请选择回访时间");

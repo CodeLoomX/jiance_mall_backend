@@ -1,5 +1,6 @@
 package com.jiance.business.content.service.impl;
 
+import com.jiance.business.contact.ContactBook;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.jiance.business.content.constant.ContentConstants;
@@ -18,10 +19,12 @@ import com.jiance.common.utils.StringUtils;
 @Service
 public class ContentIntroServiceImpl implements ContentIntroService
 {
+    private final ContactBook contacts;
     private final CmsIntroConfigMapper introConfigMapper;
 
-    public ContentIntroServiceImpl(CmsIntroConfigMapper introConfigMapper)
+    public ContentIntroServiceImpl(CmsIntroConfigMapper introConfigMapper, ContactBook contacts)
     {
+        this.contacts = contacts;
         this.introConfigMapper = introConfigMapper;
     }
 
@@ -39,7 +42,10 @@ public class ContentIntroServiceImpl implements ContentIntroService
             return empty;
         }
         IntroVO result = ContentConverter.toIntroVO(config);
-        if (ContentConstants.INTRO_KEY_COMPANY.equals(normalizedKey)) IntroFields.readLegacy(result.getContent());
+        if (ContentConstants.INTRO_KEY_COMPANY.equals(normalizedKey)) {
+            IntroFields.readLegacy(result.getContent());
+            contacts.fillCompany(result.getContent());
+        }
         return result;
     }
 
@@ -50,6 +56,12 @@ public class ContentIntroServiceImpl implements ContentIntroService
         String normalizedKey = normalizeAndValidateKey(configKey);
         CmsIntroConfig existing = introConfigMapper.selectByConfigKey(normalizedKey);
 
+        if (ContentConstants.INTRO_KEY_COMPANY.equals(normalizedKey)) {
+            Object id = dto.getContent().get("contactId");
+            if (!(id instanceof Integer || id instanceof Long))
+                throw new ServiceException("请选择公司默认客服",400);
+            contacts.check(((Number) id).longValue(),true);
+        }
         CmsIntroConfig entity = new CmsIntroConfig();
         entity.setConfigKey(normalizedKey);
         entity.setTitle(dto.getTitle().trim());

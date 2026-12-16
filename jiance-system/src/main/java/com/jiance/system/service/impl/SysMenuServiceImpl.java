@@ -360,6 +360,10 @@ public class SysMenuServiceImpl implements ISysMenuService
     @Override
     public int deleteMenuById(Long menuId)
     {
+        if (SysMenu.isBuiltInId(menuId))
+        {
+            throw new ServiceException("内置菜单不能删除", 409);
+        }
         return menuMapper.deleteMenuById(menuId);
     }
 

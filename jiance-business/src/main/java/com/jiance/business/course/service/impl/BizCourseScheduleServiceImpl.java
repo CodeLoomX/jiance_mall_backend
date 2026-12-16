@@ -3,11 +3,11 @@ package com.jiance.business.course.service.impl;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import com.jiance.business.course.domain.BizCourse;
+import java.util.Objects;
 import java.util.List;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
-import com.jiance.business.content.service.ContentCacheService;
 import com.jiance.business.course.converter.CourseConverter;
 import com.jiance.business.course.domain.BizCourseSchedule;
 import com.jiance.business.course.dto.ScheduleQueryDTO;
@@ -15,7 +15,9 @@ import com.jiance.business.course.dto.ScheduleSaveDTO;
 import com.jiance.business.course.mapper.BizCourseMapper;
 import com.jiance.business.course.mapper.BizCourseScheduleMapper;
 import com.jiance.business.course.service.BizCourseScheduleService;
-import com.jiance.business.course.vo.ScheduleStudentVO;
+import com.jiance.business.order.TradeData;
+import com.jiance.common.utils.SecurityUtils;
+import static com.jiance.business.course.constant.CourseConstants.ENROLL_ARCHIVED;
 import com.jiance.common.exception.ServiceException;
 
 /**
@@ -27,14 +29,12 @@ public class BizCourseScheduleServiceImpl implements BizCourseScheduleService
 
     private final BizCourseScheduleMapper scheduleMapper;
     private final BizCourseMapper courseMapper;
-    private final ContentCacheService cache;
 
     public BizCourseScheduleServiceImpl(
         BizCourseScheduleMapper scheduleMapper,
-        BizCourseMapper courseMapper, ContentCacheService cache)
+        BizCourseMapper courseMapper)
     {
         this.scheduleMapper = scheduleMapper;
-        this.cache = cache;
         this.courseMapper = courseMapper;
     }
 
@@ -60,32 +60,44 @@ public class BizCourseScheduleServiceImpl implements BizCourseScheduleService
     public int createSchedule(ScheduleSaveDTO dto, String operator)
     {
         dto.setId(null);
+        if (!dto.isHistorical() && dto.getCourseId() != null)
+            throw new ServiceException("新班级无需选择课程，请刷新后重试", 400);
         BizCourseSchedule entity = build(dto, 0);
         entity.setCreateBy(operator);
         entity.setUpdateBy(operator);
-        cache.evictHomeInit();
         return scheduleMapper.insertSchedule(entity);
+    }
+
+    private void requireHistory()
+    {
+        if (!SecurityUtils.hasPermi("business:order:history") || !SecurityUtils.hasPermi("business:scope:course"))
+            throw new ServiceException("没有补建历史班期的权限", 403);
     }
 
     private BizCourseSchedule build(ScheduleSaveDTO dto, int occupied)
     {
-        BizCourse course = courseMapper.lockCourse(dto.getCourseId());
-        if (course == null) throw new ServiceException("课程不存在");
         if (dto.getCapacity() < occupied) throw new ServiceException("容量不得低于当前占位 " + occupied);
-        boolean open = Boolean.TRUE.equals(dto.getEnrollmentOpen());
-        if (dto.getStartTime() == null)
-            throw new ServiceException("请填写开班时刻");
-        if (dto.getDeadline() == null)
-            throw new ServiceException("请填写报名截止时间");
-        if (!dto.getDeadline().isBefore(dto.getStartDate().atTime(dto.getStartTime())))
-            throw new ServiceException("报名截止时间必须早于开班时间");
+        boolean open = dto.getEnrollmentOpen() == null ? !dto.isHistorical() : dto.getEnrollmentOpen();
         LocalDateTime now = LocalDateTime.now(ZoneId.of("Asia/Shanghai"));
-        if (dto.getId() == null && !dto.getStartDate().atTime(dto.getStartTime()).isAfter(now))
-            throw new ServiceException("新班期请选择未来的开班时间");
-        if (open && !"1".equals(course.getStatus()))
-            throw new ServiceException("课程已下架，请先上架或关闭报名");
-        if (open && !dto.getDeadline().isAfter(now))
-            throw new ServiceException("报名截止时间已过，请调整时间或关闭报名");
+        if (dto.isHistorical())
+        {
+            requireHistory();
+            if (dto.getCourseId() == null || courseMapper.lockCourse(dto.getCourseId()) == null)
+                throw new ServiceException("请选择历史班期的原课程", 400);
+            if (open || dto.getDeadline() != null)
+                throw new ServiceException("历史班期不能开放招生或设置报名截止时间", 400);
+            if (dto.getStartDate().isAfter(now.toLocalDate()) || (dto.getStartDate().equals(now.toLocalDate())
+                    && (dto.getStartTime() == null || dto.getStartTime().isAfter(now.toLocalTime()))))
+                throw new ServiceException("请选择已经开班的日期，今天开班需填写实际时刻", 400);
+        }
+        else
+        {
+            if (dto.getStartTime() == null)
+                throw new ServiceException("请填写开班时刻");
+            if (dto.getId() == null) dto.setDeadline(null);
+            if (dto.getId() == null && !dto.getStartDate().atTime(dto.getStartTime()).isAfter(now))
+                throw new ServiceException("新班期请选择未来的开班时间");
+        }
         BizCourseSchedule entity = new BizCourseSchedule();
         entity.setCourseId(dto.getCourseId());
         entity.setScheduleName(dto.getScheduleName().trim());
@@ -95,7 +107,14 @@ public class BizCourseScheduleServiceImpl implements BizCourseScheduleService
         entity.setEnrollmentOpen(open);
         entity.setLocation(dto.getLocation().trim());
         entity.setCapacity(dto.getCapacity());
-        entity.setEnrollStatus(CourseConverter.deriveEnrollStatus(occupied, dto.getCapacity(), open ? null : "closed"));
+        if (dto.isHistorical())
+        {
+            entity.setId(dto.getId());
+            if (scheduleMapper.hasSameSchedule(entity))
+                throw new ServiceException("相同班期已存在，请在开班计划中查找并补录", 409);
+            entity.setEnrollStatus(ENROLL_ARCHIVED);
+        }
+        else entity.setEnrollStatus(CourseConverter.deriveEnrollStatus(occupied, dto.getCapacity(), open ? null : "closed"));
         return entity;
     }
 
@@ -109,25 +128,27 @@ public class BizCourseScheduleServiceImpl implements BizCourseScheduleService
     private void checkEmpty(BizCourseSchedule row)
     {
         if (row.getEnrolledCount() > 0 || scheduleMapper.hasOrders(row.getId()))
-            throw new ServiceException("班期有占位或历史订单，不可删除或更换课程");
+            throw new ServiceException("班级有学员或历史订单，无法删除");
     }
 
     @Override
     @Transactional
     public int updateSchedule(ScheduleSaveDTO dto, String operator)
     {
-        courseMapper.lockCourse(dto.getCourseId());
         BizCourseSchedule row = lock(dto.getId());
+        if (ENROLL_ARCHIVED.equals(row.getEnrollStatus()) != dto.isHistorical())
+            throw new ServiceException("普通班期和历史班期不能相互转换", 409);
         String conflict = "班期名额已更新，请刷新后再保存";
         if (!row.getVersion().equals(dto.getVersion())) throw new ServiceException(conflict);
-        if (!row.getCourseId().equals(dto.getCourseId())) checkEmpty(row);
+        if (!Objects.equals(row.getCourseId(), dto.getCourseId()))
+            throw new ServiceException("无法更改原班期的课程归属", 409);
+        dto.setDeadline(row.getDeadline());
         BizCourseSchedule entity = build(dto, row.getEnrolledCount());
         entity.setId(row.getId());
         entity.setVersion(dto.getVersion());
         entity.setUpdateBy(operator);
         scheduleMapper.saveHistory(row.getId(), operator);
         if (scheduleMapper.updateSchedule(entity) != 1) throw new ServiceException(conflict);
-        cache.evictHomeInit();
         return 1;
     }
 
@@ -136,16 +157,27 @@ public class BizCourseScheduleServiceImpl implements BizCourseScheduleService
     public int deleteSchedules(Long[] ids, String operator)
     {
         if (ids == null || ids.length == 0) throw new ServiceException("请先选择班期");
-        for (Long id : ids) checkEmpty(lock(id));
-        cache.evictHomeInit();
+        for (Long id : ids)
+        {
+            BizCourseSchedule row = lock(id);
+            if (ENROLL_ARCHIVED.equals(row.getEnrollStatus())) requireHistory();
+            checkEmpty(row);
+        }
         return scheduleMapper.logicDeleteScheduleByIds(ids, operator);
     }
 
     @Override
-    public List<ScheduleStudentVO> listScheduleStudents(Long scheduleId)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public Roster getRoster(Long scheduleId)
     {
-        getAdminScheduleById(scheduleId);
-        return scheduleMapper.selectScheduleStudents(scheduleId);
+        var plan = getAdminScheduleById(scheduleId);
+        var students = scheduleMapper.selectScheduleStudents(scheduleId);
+        for (var student : students)
+        {
+            if (student.getBuyerRemark() != null)
+                student.setBuyerRemark(TradeData.maskText(student.getBuyerRemark()));
+        }
+        return new Roster(plan, students);
     }
 
     @Override

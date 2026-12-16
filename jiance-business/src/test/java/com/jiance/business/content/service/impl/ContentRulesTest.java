@@ -32,6 +32,17 @@ class ContentRulesTest
     }
 
     @Test
+    void storesReferenceWithoutStaleCompanyChannels()
+    {
+        var old = Map.<String,Object>of("hotline","025-86208368","dialNumber","02586208368",
+            "wechat","old","qrcodeUrl","/profile/upload/old.png","extension",42);
+        var data = IntroFields.merge(true,old,Map.of("contactId",5,"hotline","outdated"));
+        assertEquals(5,data.get("contactId"));
+        assertEquals(42,data.get("extension"));
+        for (String key : List.of("hotline","dialNumber","wechat","qrcodeUrl")) assertFalse(data.containsKey(key));
+    }
+
+    @Test
     void adjacentPeriodsAllowedButOverlapsRejected()
     {
         var morning = Map.of("day", 1, "start", "09:00", "end", "12:00");

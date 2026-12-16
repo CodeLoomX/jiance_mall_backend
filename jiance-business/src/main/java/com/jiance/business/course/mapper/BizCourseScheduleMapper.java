@@ -15,13 +15,13 @@ public interface BizCourseScheduleMapper
 
     BizCourseSchedule selectScheduleById(@Param("id") Long id);
 
+    boolean hasSameSchedule(BizCourseSchedule schedule);
+
     int insertSchedule(BizCourseSchedule schedule);
 
     int updateSchedule(BizCourseSchedule schedule);
 
     int logicDeleteScheduleByIds(@Param("ids") Long[] ids, @Param("updateBy") String updateBy);
-
-    int countActiveSchedulesByCourseIds(@Param("courseIds") Long[] courseIds);
 
     List<ScheduleStudentVO> selectScheduleStudents(@Param("scheduleId") Long scheduleId);
 

@@ -2,7 +2,6 @@ package com.jiance.business.order;
 
 import static com.jiance.business.order.TradeData.*;
 import com.alibaba.fastjson2.JSON;
-import com.jiance.business.content.service.ContentCacheService;
 import com.jiance.common.exception.ServiceException;
 import java.util.*;
 import org.springframework.stereotype.Service;
@@ -11,15 +10,13 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class OrderService {
     private final TradeData db;
-    private final ContentCacheService cache;
     private static final String SUMMARY="""
         order_no,biz_type,course_id,schedule_id,product_id,item_name,schedule_name,start_date,start_time,location,buyer_remark,
         teaching_mode,amount_fen,paid_fen,pay_method,pay_status,order_status,create_time,pay_time,refund_time,delivery_note
         """;
 
-    public OrderService(TradeData db,ContentCacheService cache) {
+    public OrderService(TradeData db) {
         this.db=db;
-        this.cache=cache;
     }
 
     public Map<String,Object> lookup(long member,String key) {
@@ -28,11 +25,19 @@ public class OrderService {
     }
 
     public List<Map<String,Object>> mine(long member) {
-        return db.list("select "+SUMMARY+" from trade_order where member_id=? and del_flag='0' order by id desc",member);
+        return db.list("""
+            select t.order_no,t.biz_type,t.course_id,t.schedule_id,t.product_id,t.item_name,
+                coalesce(p.schedule_name,t.schedule_name) schedule_name,coalesce(p.start_date,t.start_date) start_date,
+                coalesce(p.start_time,t.start_time) start_time,coalesce(p.location,t.location) location,t.buyer_remark,
+                t.teaching_mode,t.amount_fen,t.paid_fen,t.pay_method,t.pay_status,t.order_status,t.create_time,t.pay_time,
+                t.refund_time,t.delivery_note
+            from trade_order t left join biz_course_schedule p on p.id=t.schedule_id
+            where t.member_id=? and t.del_flag='0' order by t.pay_time desc,t.id desc
+            """,member);
     }
 
     public List<Map<String,Object>> purchases(long member,long courseId) {
-        return db.list("select order_no,schedule_id,order_status,pay_status from trade_order where member_id=? and del_flag='0' and course_id=? and seat_status='confirmed'",member,courseId);
+        return db.list("select order_no,schedule_id,order_status,pay_status from trade_order where member_id=? and del_flag='0' and course_id=? and pay_status in ('paid','refunding') and order_status in ('pending_schedule','pending_confirm','scheduled') order by id desc",member,courseId);
     }
 
     public Map<String,Object> mine(long member,String no) {
@@ -57,7 +62,7 @@ public class OrderService {
         if (order==null) throw new ServiceException("订单不存在",404);
         int count=db.update("""
             update trade_order set pay_status='refunding' where order_no=? and pay_method='mock' and pay_status='paid'
-            and order_status in ('pending_confirm','scheduled','pending_delivery')
+            and order_status in ('pending_schedule','pending_confirm','scheduled','pending_delivery')
             """,no);
         if (count!=1) throw new ServiceException("当前订单无法申请退款");
         db.event("order",number(order,"id"),member,"本人","申请退款","");
@@ -66,11 +71,19 @@ public class OrderService {
     @Transactional
     public void handle(long id,String action,String note,String actor) {
         String text=clean(note,500);
-        var first=db.one("select schedule_id from trade_order where id=?",id);
+        var first=db.one("select schedule_id,biz_type from trade_order where id=? and del_flag='0'",id);
         if (first==null) throw new ServiceException("订单不存在",404);
+        TradeScope.current().require(first.get("bizType"));
+        if ("complete".equals(action) && first.get("scheduleId")!=null && db.one("""
+            select id from biz_course_schedule where id=? and del_flag='0'
+              and timestamp(start_date,coalesce(start_time,'23:59:59'))<=timestampadd(hour,8,utc_timestamp()) for update
+            """,first.get("scheduleId"))==null)
+            throw new ServiceException("尚未开班，请在课程结束后确认完成",409);
         if ("approve".equals(action) && first.get("scheduleId")!=null)
             db.one("select id from biz_course_schedule where id=? for update",first.get("scheduleId"));
         var row=db.one("select * from trade_order where id=? for update",id);
+        if (!Objects.equals(first.get("scheduleId"),row.get("scheduleId")))
+            throw new ServiceException("排班已变化，请刷新订单",409);
         boolean course="course".equals(row.get("bizType"));
         String label;
         String state=(String)row.get("orderStatus");
@@ -78,15 +91,14 @@ public class OrderService {
             if (!"refunding".equals(row.get("payStatus")) || !"mock".equals(row.get("payMethod")))
                 throw new ServiceException("当前订单无需退款审核");
             if ("approve".equals(action)) {
-                if (course && (!"confirmed".equals(row.get("seatStatus")) || db.update("""
+                if (course && row.get("scheduleId")!=null && (!"confirmed".equals(row.get("seatStatus")) || db.update("""
                     update biz_course_schedule set mock_count=mock_count-1,version=version+1
                     where id=? and mock_count>0
                     """,row.get("scheduleId"))!=1)) throw new ServiceException("名额记录异常，请核对");
                 db.update("""
                     update trade_order set pay_status='refunded',order_status='refunded',refund_time=now(),
-                    seat_status=if(biz_type='course','released','none') where id=?
+                    seat_status=if(schedule_id is null,'none','released') where id=?
                     """,id);
-                cache.evictHomeInit();
                 label="模拟退款成功";
             } else {
                 text=required(text,500,"驳回原因");
@@ -96,7 +108,7 @@ public class OrderService {
         } else {
             if (!"paid".equals(row.get("payStatus"))) throw new ServiceException("订单支付状态已变化");
             String target;
-            if ("schedule".equals(action) && course && "pending_confirm".equals(state)) {
+            if ("schedule".equals(action) && course && row.get("scheduleId")!=null && "pending_confirm".equals(state)) {
                 target="scheduled";
                 label="确认排班";
             } else if ("complete".equals(action) && (course?"scheduled":"pending_delivery").equals(state)) {

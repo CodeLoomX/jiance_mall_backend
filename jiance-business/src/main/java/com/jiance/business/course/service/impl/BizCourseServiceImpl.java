@@ -1,7 +1,7 @@
 package com.jiance.business.course.service.impl;
 
+import com.jiance.business.contact.ContactBook;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import org.springframework.stereotype.Service;
@@ -11,12 +11,10 @@ import com.jiance.business.course.constant.CourseConstants;
 import com.jiance.business.order.TradeData;
 import com.jiance.business.course.converter.CourseConverter;
 import com.jiance.business.course.domain.BizCourse;
-import com.jiance.business.course.domain.PublishedCourse;
 import com.jiance.business.course.dto.CourseQueryDTO;
 import com.jiance.business.course.dto.CourseSaveDTO;
 import com.jiance.business.course.mapper.BizCourseMapper;
 import com.jiance.business.course.mapper.CategoryMapper;
-import com.jiance.business.course.mapper.BizCourseScheduleMapper;
 import com.jiance.business.course.service.BizCourseService;
 import com.jiance.business.course.vo.CourseCardVO;
 import com.jiance.business.course.vo.CourseDetailVO;
@@ -29,22 +27,21 @@ import com.jiance.common.utils.StringUtils;
 @Service
 public class BizCourseServiceImpl implements BizCourseService
 {
+    private final ContactBook contacts;
     private final TradeData trade;
     private final CategoryMapper categories;
     private final BizCourseMapper courseMapper;
-    private final BizCourseScheduleMapper scheduleMapper;
     private final ContentCacheService contentCacheService;
 
     public BizCourseServiceImpl(
-        TradeData trade, CategoryMapper categories,
+        TradeData trade, CategoryMapper categories, ContactBook contacts,
         BizCourseMapper courseMapper,
-        BizCourseScheduleMapper scheduleMapper,
         ContentCacheService contentCacheService)
     {
         this.trade = trade;
+        this.contacts = contacts;
         this.categories = categories;
         this.courseMapper = courseMapper;
-        this.scheduleMapper = scheduleMapper;
         this.contentCacheService = contentCacheService;
     }
 
@@ -138,11 +135,6 @@ public class BizCourseServiceImpl implements BizCourseService
             throw new ServiceException("请选择需要删除的认证课程");
         }
         for (Long id : ids) courseMapper.lockCourse(id);
-        int activeScheduleCount = scheduleMapper.countActiveSchedulesByCourseIds(ids);
-        if (activeScheduleCount > 0)
-        {
-            throw new ServiceException("所选课程下存在未删除的开班计划，请先删除对应班期或改用「下架」");
-        }
         int rows = courseMapper.logicDeleteCourseByIds(ids, operator);
         normalizeCourseOrder(operator);
         contentCacheService.evictHomeInit();
@@ -190,25 +182,26 @@ public class BizCourseServiceImpl implements BizCourseService
     {
         String normalizedCategory = StringUtils.trimToNull(category);
         return courseMapper.selectPublishedCourseList(normalizedCategory, StringUtils.trimToNull(keyword)).stream()
-            .map(c -> CourseConverter.toCourseCardVO(c, c.getSchedules().stream()
-                .min(Comparator.comparingInt(CourseConverter::rank)).orElse(null)))
+            .map(CourseConverter::toCourseCardVO)
             .toList();
     }
 
     @Override
     public CourseDetailVO getMiniappCourseDetail(Long id)
     {
-        PublishedCourse course = courseMapper.selectPublishedCourseById(id);
+        BizCourse course = courseMapper.selectPublishedCourseById(id, false);
         if (course == null)
         {
             throw new ServiceException("课程不存在或已下架", 404);
         }
-        return CourseConverter.toCourseDetailVO(course, course.getSchedules());
+        var detail = CourseConverter.toCourseDetailVO(course);
+        detail.setAdvisor(contacts.advisor(course.getContactId()));
+        return detail;
     }
 
     private void validateForSale(BizCourse course)
     {
-        if (!course.getOnlinePayEnabled()) trade.requireAdvisor();
+        contacts.check(course.getContactId(), !course.getOnlinePayEnabled());
         if (!"1".equals(categories.lockStatus(course.getCategory())))
             throw new ServiceException("请先启用认证类别");
         if (StringUtils.isBlank(course.getName()) || StringUtils.isBlank(course.getIntro())
@@ -238,13 +231,17 @@ public class BizCourseServiceImpl implements BizCourseService
         entity.setClassType(dto.getClassType());
         entity.setAudience(StringUtils.defaultString(dto.getAudience()));
         entity.setDeliveryDesc(StringUtils.defaultString(dto.getDeliveryDesc()).trim());
+        entity.setContactId(dto.getContactId());
         entity.setCoverUrl(StringUtils.defaultString(dto.getCoverUrl()));
         entity.setIntro(StringUtils.defaultString(dto.getIntro()));
         entity.setIsHomeRecommend(dto.getIsHomeRecommend() != null && dto.getIsHomeRecommend() == 1 ? 1 : 0);
         entity.setSortOrder(dto.getSortOrder() != null ? dto.getSortOrder() : (fallbackSortOrder != null ? fallbackSortOrder : 999999));
         entity.setStatus("1".equals(dto.getStatus()) ? "1" : "0");
         if ("1".equals(entity.getStatus())) validateForSale(entity);
-        else if (categories.lockStatus(entity.getCategory()) == null) throw new ServiceException("认证类别不存在");
+        else {
+            contacts.check(entity.getContactId(),false);
+            if (categories.lockStatus(entity.getCategory()) == null) throw new ServiceException("认证类别不存在");
+        }
         entity.setDelFlag(CourseConstants.DEL_FLAG_NORMAL);
         return entity;
     }

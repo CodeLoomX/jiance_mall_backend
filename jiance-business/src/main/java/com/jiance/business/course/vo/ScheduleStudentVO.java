@@ -8,6 +8,16 @@ import com.fasterxml.jackson.annotation.JsonFormat;
  */
 public class ScheduleStudentVO
 {
+    private Long orderId;
+    private Long memberId;
+    public Long getOrderId() { return orderId; }
+    public void setOrderId(Long orderId) { this.orderId = orderId; }
+    public Long getMemberId() { return memberId; }
+    public void setMemberId(Long memberId) { this.memberId = memberId; }
+
+    private String itemName;
+    public String getItemName() { return itemName; }
+    public void setItemName(String itemName) { this.itemName = itemName; }
     private String orderNo;
     private String payMethod;
 
@@ -17,6 +27,9 @@ public class ScheduleStudentVO
     private String studentPhone;
     private String orderStatus;
     private String buyerRemark;
+    private String payTime;
+    public String getPayTime() { return payTime; }
+    public void setPayTime(String payTime) { this.payTime = payTime; }
 
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private Date createTime;

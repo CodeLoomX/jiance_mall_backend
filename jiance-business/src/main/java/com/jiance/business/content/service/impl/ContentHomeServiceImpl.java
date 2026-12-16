@@ -12,11 +12,9 @@ import com.jiance.business.content.service.ContentNoticeService;
 import com.jiance.business.content.vo.HomeCourseCardVO;
 import com.jiance.business.content.vo.HomeInitVO;
 import com.jiance.business.content.vo.HomeSearchVO;
+import com.jiance.business.order.PaymentMode;
 import com.jiance.common.utils.StringUtils;
 
-/**
- * 一期首页与搜索仅接入内容和课程，商品、视频沿用 VO 的空列表。
- */
 @Service
 public class ContentHomeServiceImpl implements ContentHomeService
 {
@@ -25,11 +23,14 @@ public class ContentHomeServiceImpl implements ContentHomeService
     private final ContentHomeMapper homeMapper;
     private final ContentCacheService cacheService;
 
+    private final PaymentMode payment;
+
     public ContentHomeServiceImpl(ContentBannerService bannerService,
                                   ContentNoticeService noticeService,
                                   ContentHomeMapper homeMapper,
-                                  ContentCacheService cacheService)
+                                  ContentCacheService cacheService, PaymentMode payment)
     {
+        this.payment=payment;
         this.bannerService = bannerService;
         this.noticeService = noticeService;
         this.homeMapper = homeMapper;
@@ -48,6 +49,11 @@ public class ContentHomeServiceImpl implements ContentHomeService
             result.setRecommendProducts(homeMapper.selectHomeRecommendProducts(ContentConstants.HOME_PRODUCT_LIMIT));
             result.setProductShortcuts(homeMapper.selectProductShortcuts());
             cacheService.putHomeInit(result);
+        }
+        if (!payment.available()) {
+            result.getHotCourses().forEach(c -> c.setOnlinePayEnabled(false));
+            result.getRecommendProducts().forEach(c -> c.setOnlinePayEnabled(false));
+            result.getProductShortcuts().forEach(c -> c.setOnlinePayEnabled(false));
         }
         // 时效性内容不读缓存，避免轮播关联公告跨过截止时间。
         result.setBanners(bannerService.listEnabledBanners());
@@ -71,6 +77,10 @@ public class ContentHomeServiceImpl implements ContentHomeService
 
         List<HomeCourseCardVO> courses = homeMapper.searchCourses(normalized, limit);
         result.setCourses(ContentConverter.enrichCoursePriceYuan(courses));
+        if (!payment.available()) {
+            result.getCourses().forEach(c -> c.setOnlinePayEnabled(false));
+            result.getProducts().forEach(c -> c.setOnlinePayEnabled(false));
+        }
         return result;
     }
 }

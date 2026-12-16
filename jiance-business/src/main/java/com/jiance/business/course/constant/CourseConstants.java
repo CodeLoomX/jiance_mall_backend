@@ -24,12 +24,14 @@ public final class CourseConstants
     public static final String ENROLL_NEARLY_FULL = "nearly_full";
     public static final String ENROLL_FULL = "full";
     public static final String ENROLL_CLOSED = "closed";
+    public static final String ENROLL_ARCHIVED = "archived";
 
     public static final Set<String> ALLOWED_ENROLL_STATUSES = Set.of(
         ENROLL_OPEN,
         ENROLL_NEARLY_FULL,
         ENROLL_FULL,
-        ENROLL_CLOSED
+        ENROLL_CLOSED,
+        ENROLL_ARCHIVED
     );
 
     /** 剩余名额小于等于此阈值时自动标记为「即将满班」 */

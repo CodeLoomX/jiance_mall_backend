@@ -1,5 +1,6 @@
 package com.jiance.business.content.service.impl;
 
+import com.jiance.business.contact.ContactBook;
 import java.util.*;
 import java.util.regex.Pattern;
 import com.jiance.common.exception.ServiceException;
@@ -11,7 +12,7 @@ final class IntroFields
     private static final String CLOCK = "(?:[01][0-9]|2[0-3]):[0-5][0-9]";
     private static final Pattern OLD_HOURS = Pattern.compile(
         "周([一二三四五六日])(?:至|-|~)周?([一二三四五六日])\\s*(" + CLOCK + ")\\s*[-~至]\\s*(" + CLOCK + ")");
-    private static final Set<String> COMPANY = Set.of("stockCode","website","hotline","wechat","qrcodeUrl",
+    private static final Set<String> COMPANY = Set.of("contactId","stockCode","website","hotline","wechat","qrcodeUrl",
         "address","summary","tags","logoUrl","serviceHours","images");
     private static final Set<String> ACADEMY = Set.of("awardTitle","supportLevel","plannedCourseCount",
         "advantages","directions","overview","coverUrl","images");
@@ -38,15 +39,14 @@ final class IntroFields
         for (Object item : list(data, "images", 12)) media(string(item, 500, "配图"));
         if (company)
         {
-            String phone = text(data,"hotline",30);
-            String digits = phone.replaceAll("[ ()（）-]", "");
-            if (!phone.isEmpty() && (!phone.matches("[0-9 ()（）-]+")
-                || !digits.matches("1[3-9][0-9]{9}|0(?:10|2[0-9])[0-9]{8}|0[3-9][0-9]{2}[0-9]{7,8}|[48]00[0-9]{7}")))
-                throw new ServiceException("热线格式有误，请填写一个手机号、含区号的座机或 400/800 服务号");
-            data.put("dialNumber", digits);
             media(text(data,"logoUrl",500));
-            String qr = text(data,"qrcodeUrl",500);
-            media(qr);
+            if (data.containsKey("contactId")) {
+                data.keySet().removeAll(Set.of("hotline","dialNumber","wechat","qrcodeUrl","advisorName"));
+            } else {
+                String phone = text(data,"hotline",32);
+                data.put("dialNumber",ContactBook.dialNumber(phone));
+                media(text(data,"qrcodeUrl",500));
+            }
             String website = text(data,"website",250);
             if (!website.isEmpty())
             {
@@ -54,7 +54,8 @@ final class IntroFields
                     throw new ServiceException("请填写正确的官网域名");
                 data.put("website",website.contains("://") ? website : "https://" + website);
             }
-            if (text(data,"wechat",60).isEmpty() && qr.isEmpty() && phone.isEmpty() && website.isEmpty())
+            if (!data.containsKey("contactId") && website.isEmpty() && text(data,"wechat",80).isEmpty()
+                && text(data,"qrcodeUrl",500).isEmpty() && text(data,"hotline",32).isEmpty())
                 throw new ServiceException("请至少填写一种联系方式");
             text(data,"stockCode",40);
             text(data,"address",300);

@@ -22,11 +22,50 @@ public class CustomerController {
     private final TradeData db;
     private final MemberSessions sessions;
     private final CustomerRecords records;
+    private final CustomerLedger ledger;
 
-    public CustomerController(TradeData db, MemberSessions sessions, CustomerRecords records) {
+    public CustomerController(TradeData db, MemberSessions sessions, CustomerRecords records, CustomerLedger ledger) {
+        this.ledger=ledger;
         this.db=db;
         this.sessions=sessions;
         this.records=records;
+    }
+
+    @PostMapping
+    @PreAuthorize("@ss.hasPermi('business:customer:add') and (#body.remark() == null or @ss.hasPermi('business:customer:remark'))")
+    @Log(title="新增线下客户",businessType=BusinessType.INSERT,isSaveRequestData=false,isSaveResponseData=false)
+    public AjaxResult create(@RequestBody CustomerLedger.NewCustomer body) {
+        return success(ledger.create(body,SecurityUtils.getUsername()));
+    }
+
+    @GetMapping("/{id}/unlinked")
+    @PreAuthorize("@ss.hasPermi('business:customer:link') and @ss.hasPermi('business:customer:query') and @ss.hasPermi('business:order:query') and @ss.hasPermi('business:order:list')")
+    public AjaxResult unlinked(@PathVariable long id,@RequestParam(defaultValue="") String keyword,
+                               @RequestParam(defaultValue="1") int pageNum,@RequestParam(defaultValue="10") int pageSize) {
+        return ledger.candidates(id,keyword,pageNum,pageSize);
+    }
+
+    @PostMapping("/link/{kind:order|inquiry}/{id}")
+    @PreAuthorize("@ss.hasPermi('business:customer:link') and @ss.hasPermi('business:customer:list') and @ss.hasPermi('business:order:query')")
+    @Log(title="关联客户",businessType=BusinessType.UPDATE,isSaveRequestData=false,isSaveResponseData=false)
+    public AjaxResult link(@PathVariable String kind,@PathVariable long id,@RequestBody CustomerLedger.Link body) {
+        ledger.link(kind,id,body,SecurityUtils.getUsername());
+        return success();
+    }
+
+    @PostMapping("/link/{kind:order|inquiry}/{id}/create")
+    @PreAuthorize("@ss.hasPermi('business:customer:add') and @ss.hasPermi('business:customer:link') and @ss.hasPermi('business:customer:list') and @ss.hasPermi('business:order:query')")
+    @Log(title="访客建档并关联",businessType=BusinessType.INSERT,isSaveRequestData=false,isSaveResponseData=false)
+    public AjaxResult createAndLink(@PathVariable String kind,@PathVariable long id,@RequestBody Change body) {
+        return success(Map.of("id",ledger.createAndLink(kind,id,body.text(),SecurityUtils.getUsername())));
+    }
+
+    @PostMapping("/{id}/merge")
+    @PreAuthorize("@ss.hasPermi('business:customer:merge') and @ss.hasPermi('business:customer:query') and @ss.hasPermi('business:scope:course') and @ss.hasPermi('business:scope:product') and @ss.hasPermi('business:scope:visit')")
+    @Log(title="合并客户",businessType=BusinessType.UPDATE,isSaveRequestData=false,isSaveResponseData=false)
+    public AjaxResult merge(@PathVariable long id,@RequestBody CustomerLedger.Merge body) {
+        ledger.merge(id,body,SecurityUtils.getUsername());
+        return success();
     }
 
     @GetMapping("/list")
@@ -50,7 +89,8 @@ public class CustomerController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("@ss.hasPermi('business:customer:edit') and (#change.remark() == null or @ss.hasPermi('business:customer:remark'))")
+    @PreAuthorize("@ss.hasPermi('business:customer:edit') and (#change.phone() == null or @ss.hasPermi('business:customer:phone')) and (#change.remark() == null or @ss.hasPermi('business:customer:remark'))")
+    @Log(title="编辑客户",businessType=BusinessType.UPDATE,isSaveRequestData=false,isSaveResponseData=false)
     public AjaxResult edit(@PathVariable long id,@RequestBody CustomerRecords.Edit change) {
         records.edit(id,change,SecurityUtils.getUsername());
         return success();
@@ -76,7 +116,7 @@ public class CustomerController {
     @PreAuthorize("@ss.hasPermi('business:customer:' + (#action == 'unblock' ? 'block' : #action))")
     @Transactional
     public AjaxResult change(@PathVariable long id,@PathVariable String action,@RequestBody Change body) {
-        var member=db.one("select status from trade_member where id=? and del_flag='0' for update",id);
+        var member=db.one("select status,customer_source from trade_member where id=? and del_flag='0' for update",id);
         if (member==null) throw new ServiceException("用户不存在",404);
         String text=clean(body.text(),500);
         String label;
@@ -87,11 +127,12 @@ public class CustomerController {
         } else {
             if (text.isBlank()) throw new ServiceException("请填写原因",400);
             boolean remove="remove".equals(action), unblock="unblock".equals(action);
+            if (!remove && "offline".equals(member.get("customerSource"))) throw new ServiceException("线下客户没有登录账号",400);
             label=remove?"删除":unblock?"解黑":"拉黑";
             if (remove && db.count("""
                 select count(*) from trade_order where member_id=? and order_status not in ('completed','refunded','closed','voided')
                 """,id)>0) throw new ServiceException("用户有未完成的订单，请先处理");
-            if (remove && db.count("select count(*) from trade_inquiry where member_id=? and status!='closed'",id)>0)
+            if (remove && db.count("select count(*) from trade_inquiry where member_id=? and status not in ('closed','arrived','cancelled')",id)>0)
                 throw new ServiceException("用户有未结束的联系申请，请先处理");
             db.update("""
                 update trade_member set status=?,session_version=session_version+1,del_flag=?,

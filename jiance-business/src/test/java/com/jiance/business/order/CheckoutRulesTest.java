@@ -1,10 +1,7 @@
 package com.jiance.business.order;
 
-import com.jiance.business.content.service.ContentCacheService;
 import com.jiance.business.course.domain.BizCourse;
-import com.jiance.business.course.domain.BizCourseSchedule;
 import com.jiance.business.course.mapper.BizCourseMapper;
-import com.jiance.business.course.mapper.BizCourseScheduleMapper;
 import com.jiance.business.customer.Contact;
 import com.jiance.business.customer.MemberService;
 import com.jiance.business.customer.MemberSessions.Session;
@@ -23,11 +20,9 @@ class CheckoutRulesTest {
     private final MemberService members = mock(MemberService.class);
     private final ProductService products = mock(ProductService.class);
     private final BizCourseMapper courses = mock(BizCourseMapper.class);
-    private final BizCourseScheduleMapper plans = mock(BizCourseScheduleMapper.class);
-    private final CheckoutService service = new CheckoutService(db, members, products, courses, plans,
-        mock(ContentCacheService.class));
+    private final CheckoutService service = new CheckoutService(db, members, products, courses, mock(PaymentMode.class));
     private final Session user = new Session(1L, 0);
-    private final Checkout course = new Checkout("course", 5L, 6L, 1, 3, 2, "王小明", "13800000001", "test-key", null);
+    private final Checkout course = new Checkout("course", 5L, null, 1, null, 2, "王小明", "13800000001", "test-key", null);
     private final Checkout product = new Checkout("product", 7L, null, 1, null, 2, "王小明", "13800000001", "test-key", null);
 
     @Test
@@ -42,7 +37,7 @@ class CheckoutRulesTest {
     }
 
     @Test
-    void staleOrChangedContactCannotOccupySeat() {
+    void staleOrChangedContactCannotCreateOrder() {
         when(db.one(anyString(), eq(1L), eq("test-key"))).thenReturn(null);
         for (var profile : List.of(
             Map.of("profileVersion", 3, "realName", course.name(), "phone", course.phone()),
@@ -51,7 +46,7 @@ class CheckoutRulesTest {
             when(members.profile(user, true)).thenReturn(Map.copyOf(profile));
             assertEquals(422, assertThrows(ServiceException.class, () -> service.create(user, course)).getCode());
         }
-        verifyNoInteractions(courses, plans);
+        verifyNoInteractions(courses);
     }
 
     @Test
@@ -60,7 +55,7 @@ class CheckoutRulesTest {
             "orderNo", "M-test", "bizType", "course", "courseId", 5L, "scheduleId", 6L));
         assertEquals("M-test", service.create(user, course).get("orderNo"));
         assertEquals(409, assertThrows(ServiceException.class, () -> service.create(user, product)).getCode());
-        verifyNoInteractions(courses, plans, products);
+        verifyNoInteractions(courses, products);
     }
 
     @Test
@@ -74,7 +69,7 @@ class CheckoutRulesTest {
     }
 
     @Test
-    void eligibilityUsesSelectedScheduleAndSaleVersion() {
+    void checkoutUsesCoursePriceAndVersionWithoutClass() {
         BizCourse item = new BizCourse();
         item.setName("网络实训");
         item.setStatus("1");
@@ -83,18 +78,12 @@ class CheckoutRulesTest {
         item.setHoursDesc("40课时");
         item.setSaleVersion(1);
         item.setOnlinePayEnabled(true);
-        when(courses.selectCourseById(5L)).thenReturn(item);
-        BizCourseSchedule plan = new BizCourseSchedule();
-        plan.setCourseId(5L);
-        plan.setSaleVersion(3);
-        plan.setVersion(18);
-        when(plans.selectScheduleById(6L)).thenReturn(plan);
+        when(courses.selectPublishedCourseById(5L, false)).thenReturn(item);
         assertEquals(10000, service.preview(course).price());
-        plan.setSaleVersion(4);
+        var oldCheckout = new Checkout("course", 5L, 6L, 1, 3, 2, course.name(), course.phone(), "test-key", null);
+        assertEquals(409, assertThrows(ServiceException.class, () -> service.preview(oldCheckout)).getCode());
+        item.setSaleVersion(2);
         assertEquals(409, assertThrows(ServiceException.class, () -> service.preview(course)).getCode());
-        plan.setSaleVersion(3);
-        plan.setUnavailableReason("已满班");
-        assertEquals("已满班", assertThrows(ServiceException.class, () -> service.preview(course)).getMessage());
         item.setOnlinePayEnabled(false);
         assertEquals(410, assertThrows(ServiceException.class, () -> service.preview(course)).getCode());
         item.setStatus("0");

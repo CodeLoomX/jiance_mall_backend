@@ -60,16 +60,6 @@ public class TradeData {
         return Boolean.TRUE.equals(flag) || "1".equals(String.valueOf(flag));
     }
 
-    public void requireAdvisor(Object... channels) {
-        if (Arrays.stream(channels).anyMatch(v -> v instanceof String s && !s.isBlank())) return;
-        var config=one("select content_json from cms_intro_config where config_key='company_profile' and del_flag='0'");
-        if (config!=null) {
-            var company=com.alibaba.fastjson2.JSON.parseObject((String)config.get("contentJson"));
-            if (List.of("hotline","wechat","qrcodeUrl").stream().anyMatch(k -> !Objects.toString(company.get(k),"").isBlank())) return;
-        }
-        throw new ServiceException("请先配置顾问或公司客服联系方式",400);
-    }
-
     public static String clean(String value, int max) {
         String text = value == null ? "" : value.strip();
         if (text.length() > max) throw new ServiceException("内容超过 " + max + " 个字符", 400);
@@ -86,11 +76,21 @@ public class TradeData {
         return phone == null ? "" : phone.toString().replaceAll("(?<=.{3}).(?=.{4})", "*");
     }
 
+    public static void maskFields(Map<String,Object> row, String... fields) {
+        for (String key:fields) {
+            if (row.get(key) instanceof String text) row.put(key,maskText(text));
+        }
+    }
+
+    public static String maskText(String text) {
+        return text.replaceAll("(?<![0-9])(1[3-9][0-9])[ -]?[0-9]{4}[ -]?([0-9]{4})(?![0-9])","$1****$2");
+    }
+
     public void event(String subject, long id, Long member, String actor, String action, String detail, String nextTime) {
         update("""
             insert into trade_event(subject,target_id,member_id,actor,action,detail,next_time)
             values(?,?,?,?,?,?,?)
-            """, subject,id,member,actor,action,clean(detail,500).replaceAll("(?<![0-9])(1[3-9][0-9])[0-9]{4}([0-9]{4})(?![0-9])","$1****$2"),nextTime);
+            """, subject,id,member,actor,action,maskText(clean(detail,500)),nextTime);
     }
 
     public void event(String subject, long id, Long member, String actor, String action, String detail) {

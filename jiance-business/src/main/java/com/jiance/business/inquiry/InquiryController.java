@@ -20,7 +20,10 @@ public class InquiryController {
     private final TradeData db;
     private final MemberSessions sessions;
 
-    public InquiryController(TradeData db,MemberSessions sessions) {
+    private final VisitService visits;
+
+    public InquiryController(TradeData db,MemberSessions sessions,VisitService visits) {
+        this.visits=visits;
         this.db=db;
         this.sessions=sessions;
     }
@@ -32,7 +35,7 @@ public class InquiryController {
         var user=sessions.current(req);
         if (req.getHeader(MemberSessions.HEADER)!=null && user==null) throw new ServiceException("请重新登录",401);
         Long member=user==null?null:user.id();
-        if (member!=null && db.one("select id from trade_member where id=? and status='1' and del_flag='0' and session_version=? for update",member,user.version())==null)
+        if (member!=null && db.one("select id from trade_member where id=? and customer_source='wechat' and status='1' and del_flag='0' and session_version=? for update",member,user.version())==null)
             throw new ServiceException("请重新登录",401);
         String key=required(body.requestKey(),64,"请求编号");
         var contact=new Contact(body.name(),body.phone());
@@ -55,27 +58,32 @@ public class InquiryController {
             if (row==null) throw new ServiceException("该项目已下架",404);
             name=(String)row.get("name");
         }
+        boolean visit="visit".equals(body.kind());
+        if (visit && body.itemId()!=null || !visit && body.visitDate()!=null) throw new ServiceException("申请类型不匹配",400);
         db.update("""
             insert into trade_inquiry(member_id,request_key,kind,item_id,item_name,name,phone,detail,visit_date)
             values(?,?,?,?,?,?,?,?,?) on duplicate key update id=id
             """,member,key,body.kind(),body.itemId(),name,contact.name(),contact.phone(),clean(body.detail(),500),body.visitDate());
+        var saved=db.one("select member_id,kind,item_id,name,phone,visit_date from trade_inquiry where request_key=? for update",key);
+        if (!java.util.Objects.equals(member,saved.get("memberId")) || !body.kind().equals(saved.get("kind"))
+            || !java.util.Objects.equals(body.itemId(),saved.get("itemId")) || !contact.name().equals(saved.get("name"))
+            || !contact.phone().equals(saved.get("phone")) || (visit && !body.visitDate().toString().equals(saved.get("visitDate"))))
+            throw new ServiceException("申请内容已变化，请重新提交",409);
         return success();
     }
 
     @GetMapping("/member/inquiries")
     public AjaxResult mine(@RequestAttribute MemberSessions.Session mp) {
         return success(db.list("""
-            select id,kind,item_id,item_name,name,phone,detail,visit_date,status,create_time from trade_inquiry
+            select id,kind,item_id,item_name,name,phone,detail,visit_date,reception_time,reception_address,reception_note,visit_version,status,create_time from trade_inquiry
             where member_id=? order by id desc
             """,mp.id()));
     }
 
     @PostMapping("/member/inquiries/{id}/cancel")
-    @Transactional
-    public AjaxResult cancel(@RequestAttribute MemberSessions.Session mp,@PathVariable long id) {
-        if (db.update("update trade_inquiry set status='closed' where member_id=? and id=? and status='pending'",mp.id(),id)!=1)
-            throw new ServiceException("申请已处理，请刷新记录");
-        db.event("inquiry",id,mp.id(),"本人","取消申请","");
+    public AjaxResult cancel(@RequestAttribute MemberSessions.Session mp,@PathVariable long id,
+                             @RequestParam(required=false) Integer visitVersion) {
+        visits.cancel(mp.id(),id,visitVersion);
         return success();
     }
 }

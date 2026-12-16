@@ -5,6 +5,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import com.jiance.business.order.PaymentMode;
 import com.jiance.business.course.service.BizCourseService;
 import com.jiance.business.course.service.CategoryService;
 import com.jiance.common.annotation.Anonymous;
@@ -21,6 +22,7 @@ public class MiniCourseController extends BaseController
     private final BizCourseService courseService;
 
     private final CategoryService categories;
+    private final PaymentMode payment;
 
     @Anonymous
     @GetMapping("/categories")
@@ -29,8 +31,9 @@ public class MiniCourseController extends BaseController
         return success(categories.list(true));
     }
 
-    public MiniCourseController(BizCourseService courseService, CategoryService categories)
+    public MiniCourseController(BizCourseService courseService, CategoryService categories, PaymentMode payment)
     {
+        this.payment=payment;
         this.courseService = courseService;
         this.categories = categories;
     }
@@ -42,14 +45,18 @@ public class MiniCourseController extends BaseController
         @RequestParam(value = "category", required = false) String category,
         @RequestParam(value = "keyword", required = false) String keyword)
     {
-        return success(courseService.listMiniappCourses(category, keyword));
+        var courses=courseService.listMiniappCourses(category, keyword);
+        if (!payment.available()) courses.forEach(course -> course.setOnlinePayEnabled(false));
+        return success(courses);
     }
 
-    /** 获取已上架认证课程详情及关联线下班期列表 */
+    /** 获取已上架认证课程详情和支付方式 */
     @Anonymous
     @GetMapping("/{id}")
     public AjaxResult detail(@PathVariable Long id)
     {
-        return success(courseService.getMiniappCourseDetail(id));
+        var course=courseService.getMiniappCourseDetail(id);
+        if (!payment.available()) course.setOnlinePayEnabled(false);
+        return success(course);
     }
 }

@@ -1,6 +1,5 @@
 package com.jiance.business.course.service.impl;
 
-import com.jiance.business.content.service.ContentCacheService;
 import com.jiance.business.course.domain.BizCourse;
 import com.jiance.business.course.domain.BizCourseSchedule;
 import com.jiance.business.course.dto.CategorySaveDTO;
@@ -8,7 +7,9 @@ import com.jiance.business.course.dto.ScheduleSaveDTO;
 import com.jiance.business.course.mapper.BizCourseMapper;
 import com.jiance.business.course.mapper.BizCourseScheduleMapper;
 import com.jiance.business.course.mapper.CategoryMapper;
+import com.jiance.business.course.vo.ScheduleStudentVO;
 import com.jiance.common.exception.ServiceException;
+import com.jiance.common.utils.SecurityUtils;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
@@ -21,8 +22,7 @@ class CourseRulesTest
 {
     private final BizCourseScheduleMapper schedules = mock(BizCourseScheduleMapper.class);
     private final BizCourseMapper courses = mock(BizCourseMapper.class);
-    private final ContentCacheService cache = mock(ContentCacheService.class);
-    private final BizCourseScheduleServiceImpl service = new BizCourseScheduleServiceImpl(schedules, courses, cache);
+    private final BizCourseScheduleServiceImpl service = new BizCourseScheduleServiceImpl(schedules, courses);
 
     private ScheduleSaveDTO plan(String status)
     {
@@ -42,28 +42,47 @@ class CourseRulesTest
     }
 
     @Test
-    void newScheduleRequiresFutureDateAndOrderedTimes()
-    {
-        var dto = plan("1");
-        dto.setDeadline(dto.getStartDate().atTime(dto.getStartTime()));
-        assertThrows(ServiceException.class, () -> service.createSchedule(dto, "editor"));
-        dto.setDeadline(null);
-        assertThrows(ServiceException.class, () -> service.createSchedule(dto, "editor"));
-        dto.setStartDate(dto.getStartDate().minusDays(6));
-        dto.setDeadline(dto.getStartDate().minusDays(1).atStartOfDay());
-        dto.setEnrollmentOpen(false);
-        assertThrows(ServiceException.class, () -> service.createSchedule(dto, "editor"));
-        verify(schedules, never()).insertSchedule(any());
-    }
-
-    @Test
-    void offlineCourseCanPlanButCannotAcceptApplications()
+    void newClassUsesOnlyFutureTimeAndCapacity()
     {
         var dto = plan("0");
         assertThrows(ServiceException.class, () -> service.createSchedule(dto, "editor"));
-        dto.setEnrollmentOpen(false);
+        dto.setCourseId(null);
+        dto.setDeadline(null);
+        dto.setEnrollmentOpen(null);
         service.createSchedule(dto, "editor");
-        verify(schedules).insertSchedule(argThat(s -> !s.getEnrollmentOpen()));
+        verify(schedules).insertSchedule(argThat(s -> s.getCourseId() == null && s.getDeadline() == null && s.getEnrollmentOpen()));
+        verifyNoInteractions(courses);
+        dto.setStartTime(null);
+        assertThrows(ServiceException.class, () -> service.createSchedule(dto, "editor"));
+        dto.setStartTime(LocalTime.NOON);
+        dto.setStartDate(dto.getStartDate().minusDays(6));
+        assertThrows(ServiceException.class, () -> service.createSchedule(dto, "editor"));
+    }
+
+    @Test
+    void historicalScheduleIsClosedPermissionCheckedAndNeverInventsMissingTime()
+    {
+        var dto = plan("0");
+        dto.setHistorical(true);
+        dto.setStartTime(null);
+        dto.setDeadline(null);
+        dto.setEnrollmentOpen(false);
+        try (var security = mockStatic(SecurityUtils.class))
+        {
+            assertEquals(403, assertThrows(ServiceException.class, () -> service.createSchedule(dto, "editor")).getCode());
+            security.when(() -> SecurityUtils.hasPermi("business:order:history")).thenReturn(true);
+            security.when(() -> SecurityUtils.hasPermi("business:scope:course")).thenReturn(true);
+            assertEquals(400, assertThrows(ServiceException.class, () -> service.createSchedule(dto, "editor")).getCode());
+            dto.setStartDate(dto.getStartDate().minusDays(6));
+            dto.setEnrollmentOpen(true);
+            assertEquals(400, assertThrows(ServiceException.class, () -> service.createSchedule(dto, "editor")).getCode());
+            dto.setEnrollmentOpen(false);
+            service.createSchedule(dto, "editor");
+            verify(schedules).insertSchedule(argThat(s -> "archived".equals(s.getEnrollStatus())
+                && !s.getEnrollmentOpen() && s.getStartTime() == null && s.getDeadline() == null));
+            when(schedules.hasSameSchedule(any())).thenReturn(true);
+            assertEquals(409, assertThrows(ServiceException.class, () -> service.createSchedule(dto, "editor")).getCode());
+        }
     }
 
     @Test
@@ -88,11 +107,30 @@ class CourseRulesTest
     }
 
     @Test
+    void rosterSeparatesPaidStudentsFromMockAndRetainsUnmatchedSeats()
+    {
+        var plan = new BizCourseSchedule();
+        plan.setEnrolledCount(8);
+        plan.setMockCount(1);
+        var real = new ScheduleStudentVO();
+        real.setPayMethod("offline");
+        real.setBuyerRemark("联系 13800000001");
+        var mock = new ScheduleStudentVO();
+        mock.setPayMethod("mock");
+        when(schedules.selectScheduleById(5L)).thenReturn(plan);
+        when(schedules.selectScheduleStudents(5L)).thenReturn(java.util.List.of(real, mock));
+        var roster = service.getRoster(5L);
+        assertEquals(1L, roster.registered());
+        assertEquals(6L, roster.unmatched());
+        assertEquals("联系 138****0001", roster.students().get(0).getBuyerRemark());
+    }
+
+    @Test
     void categoryNameMustBeUnique()
     {
         var mapper = mock(CategoryMapper.class);
         when(mapper.countSameName("Cloud", null)).thenReturn(1);
-        var categories = new CategoryServiceImpl(mapper, cache);
+        var categories = new CategoryServiceImpl(mapper, mock(com.jiance.business.content.service.ContentCacheService.class));
         var duplicate = new CategorySaveDTO(" Cloud ", null, null, "1", null);
         assertThrows(ServiceException.class, () -> categories.save(null, duplicate));
         verify(mapper, never()).insert(any(), any());

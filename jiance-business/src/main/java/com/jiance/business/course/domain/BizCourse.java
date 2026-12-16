@@ -12,6 +12,10 @@ public class BizCourse extends BaseEntity
     /** 主键 ID */
     private Long id;
 
+    private Long contactId;
+    public Long getContactId() { return contactId; }
+    public void setContactId(Long contactId) { this.contactId = contactId; }
+
     /** 课程名称 */
     private String name;
 
@@ -212,10 +216,6 @@ public class BizCourse extends BaseEntity
     public void setCategoryName(String categoryName) { this.categoryName = categoryName; }
 
     private String categoryIcon;
-    private Integer scheduleCount;
-    public Integer getScheduleCount() { return scheduleCount; }
-    public void setScheduleCount(Integer scheduleCount) { this.scheduleCount = scheduleCount; }
-
     public String getCategoryIcon() { return categoryIcon; }
     public void setCategoryIcon(String categoryIcon) { this.categoryIcon = categoryIcon; }
 

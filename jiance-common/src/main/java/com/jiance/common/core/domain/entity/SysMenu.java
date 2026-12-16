@@ -70,6 +70,24 @@ public class SysMenu extends BaseEntity
     /** 子菜单 */
     private List<SysMenu> children = new ArrayList<SysMenu>();
 
+    /** 与初始化、升级脚本预置的菜单和权限编号一致，修改名称或路由不会解除保护。 */
+    public static boolean isBuiltInId(Long key)
+    {
+        if (key == null) return false;
+        long id = key;
+        return id == 1 || id == 2 || id >= 100 && id <= 114 || id == 117 || id == 500 || id == 501
+            || id >= 1000 && id <= 1054 && id != 1040 || id >= 2000 && id <= 2004
+            || id >= 2011 && id <= 2015 || id >= 2021 && id <= 2027 || id >= 2031 && id <= 2036
+            || id >= 2100 && id <= 2115 || id >= 2121 && id <= 2134 || id >= 2500 && id <= 2505
+            || id >= 2511 && id <= 2514 || id >= 2521 && id <= 2525
+            || id >= 2531 && id <= 2533 || id == 2541 || id == 2542;
+    }
+
+    public boolean isBuiltIn()
+    {
+        return isBuiltInId(menuId);
+    }
+
     public Long getMenuId()
     {
         return menuId;

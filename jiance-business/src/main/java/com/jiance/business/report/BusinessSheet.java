@@ -5,13 +5,12 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.Objects;
-import java.util.regex.Pattern;
+import static com.jiance.business.order.TradeData.maskText;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.ss.util.CellRangeAddress;
 import org.apache.poi.xssf.streaming.SXSSFWorkbook;
 
 public final class BusinessSheet implements AutoCloseable {
-    private static final Pattern PHONE = Pattern.compile("(?<![0-9])(1[3-9][0-9])[0-9]{4}([0-9]{4})(?![0-9])");
     private final SXSSFWorkbook book = new SXSSFWorkbook(100);
     private final CellStyle heading = book.createCellStyle();
     private final CellStyle amount = book.createCellStyle();
@@ -46,8 +45,8 @@ public final class BusinessSheet implements AutoCloseable {
             cell.setCellValue(label);
             cell.setCellStyle(heading);
             int width=switch(label) {
-                case "订单号","项目","公司或单位","班期","客户标签","需求","备注","课程" -> 38;
-                case "收款时间","退款时间","撤销时间","创建时间","注册时间","最近登录","回访时间","开班时间" -> 23;
+                case "订单号","项目","公司或单位","班期","客户标签","需求","备注","课程","接待地址","接待说明" -> 38;
+                case "收款时间","退款时间","撤销时间","创建时间","注册时间","最近登录","回访时间","开班时间","接待时间","建档时间" -> 23;
                 default -> 18;
             };
             sheet.setColumnWidth(i,width*256);
@@ -77,7 +76,7 @@ public final class BusinessSheet implements AutoCloseable {
             } else {
                 // 所有用户文本均写成字符串单元格。备注中的手机号也按导出规则脱敏。
                 String text=value.toString();
-                if (!columns[i].equals("订单号") && !columns[i].endsWith(" ID")) text=PHONE.matcher(text).replaceAll("$1****$2");
+                if (!columns[i].equals("订单号") && !columns[i].endsWith(" ID")) text=maskText(text);
                 cell.setCellValue(text);
             }
         }
@@ -100,6 +99,7 @@ public final class BusinessSheet implements AutoCloseable {
             case "course" -> "课程";
             case "product" -> "商品";
             case "visit" -> "到访预约";
+            case "pending_schedule" -> "待排班";
             case "pending_confirm" -> "待确认";
             case "pending_delivery" -> "待交付";
             case "scheduled" -> "已排班";
@@ -112,6 +112,9 @@ public final class BusinessSheet implements AutoCloseable {
             case "refunded" -> "已退款";
             case "voided" -> "已撤销";
             case "pending" -> "待跟进";
+            case "confirmed" -> "已确认";
+            case "arrived" -> "已到访";
+            case "cancelled" -> "已取消";
             case "contacted" -> "已联系";
             case "callback" -> "待回访";
             case "closed" -> "已结束";

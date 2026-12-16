@@ -40,7 +40,7 @@ public class MemberService {
     }
 
     public Map<String,Object> profile(Session session, boolean lock) {
-        var row=db.one("select "+FIELDS+" from trade_member where id=? and status='1' and del_flag='0' and session_version=?"
+        var row=db.one("select "+FIELDS+" from trade_member where id=? and customer_source='wechat' and status='1' and del_flag='0' and session_version=?"
             +(lock?" for update":""),session.id(),session.version());
         if (row==null) throw new ServiceException("请重新登录",401);
         return row;

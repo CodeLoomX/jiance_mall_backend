@@ -13,6 +13,10 @@ public class CourseSaveDTO
     /** 主键 ID（修改时必填） */
     private Long id;
 
+    private Long contactId;
+    public Long getContactId() { return contactId; }
+    public void setContactId(Long contactId) { this.contactId = contactId; }
+
     /** 课程名称 */
     @NotBlank(message = "课程名称不能为空")
     @Size(max = 120, message = "课程名称不能超过 120 个字符")

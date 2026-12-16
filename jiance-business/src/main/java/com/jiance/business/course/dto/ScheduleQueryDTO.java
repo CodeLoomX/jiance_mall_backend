@@ -11,7 +11,7 @@ public class ScheduleQueryDTO
     /** 班期名称（模糊查询） */
     private String scheduleName;
 
-    /** 筛选项。closed 仅指已截止，paused、unconfirmed、started、offline 分别筛选手动关闭、时间待补全、已开班和课程下架。 */
+    /** assignable 只列出时刻完整、允许分配、未开班且有剩余名额的班级。 */
     private String enrollStatus;
 
     /** 实训室地点（模糊查询） */
@@ -56,6 +56,10 @@ public class ScheduleQueryDTO
     {
         this.location = location;
     }
+
+    private boolean unmatchedOnly;
+    public boolean isUnmatchedOnly() { return unmatchedOnly; }
+    public void setUnmatchedOnly(boolean unmatchedOnly) { this.unmatchedOnly = unmatchedOnly; }
 
     private String month;
     public String getMonth() { return month; }

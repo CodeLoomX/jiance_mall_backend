@@ -9,6 +9,7 @@
         <result property="name"            column="name" />
         <result property="shortTitle"      column="short_title" />
         <result property="category"        column="category" />
+        <result property="contactId" column="contact_id" />
         <result property="onlinePayEnabled" column="online_pay_enabled" />
         <result property="saleVersion" column="sale_version" />
         <result property="version" column="version" />
@@ -31,34 +32,19 @@
         <result property="teachingMode"    column="teaching_mode" />
         <result property="classType"       column="class_type" />
         <result property="categoryName"    column="category_name" />
-        <result property="scheduleCount" column="schedule_count" />
         <result property="categoryIcon"    column="category_icon" />
     </resultMap>
 
-    <resultMap id="PublishedCourseResult" type="com.jiance.business.course.domain.PublishedCourse"
-               extends="BizCourseResult">
-        <collection property="schedules" columnPrefix="s_" notNullColumn="id"
-                    resultMap="com.jiance.business.course.mapper.BizCourseScheduleMapper.BizCourseScheduleResult" />
-    </resultMap>
-
     <sql id="selectCourseColumns">
-        select c.*, k.name as category_name, k.icon_url as category_icon,
-            (select count(*) from biz_course_schedule s where s.course_id=c.id and s.del_flag='0') schedule_count
+        select c.*, k.name as category_name, k.icon_url as category_icon
         from biz_course c left join biz_course_category k on k.code=c.category and k.del_flag='0'
     </sql>
 
     <sql id="publishedCourseColumns">
-        c.id, c.name, c.short_title, c.category, c.online_pay_enabled, c.sale_version, c.price_fen, c.total_hours, c.training_days,
+        c.id, c.name, c.short_title, c.category, c.contact_id, c.online_pay_enabled, c.sale_version, c.price_fen, c.total_hours, c.training_days,
         c.teaching_mode, c.class_type, c.hours_desc, c.audience, c.delivery_desc, c.cover_url,
         c.intro, c.is_home_recommend, c.sort_order, c.status,
-        k.name as category_name, k.icon_url as category_icon,
-        s.sale_version as s_version, s.id as s_id, s.course_id as s_course_id, c.name as s_course_name,
-        s.schedule_name as s_schedule_name, s.start_date as s_start_date,
-        s.start_time as s_start_time, s.deadline as s_deadline,
-        s.enrollment_open as s_enrollment_open, s.location as s_location,
-        s.capacity as s_capacity, (s.enrolled_count+s.mock_count) as s_enrolled_count, s.mock_count as s_mock_count,
-        <include refid="com.jiance.business.course.mapper.BizCourseScheduleMapper.reason" /> as s_reason,
-        <include refid="com.jiance.business.course.mapper.BizCourseScheduleMapper.status" /> as s_enroll_status
+        k.name as category_name, k.icon_url as category_icon
     </sql>
 
     <select id="selectCourseList" parameterType="com.jiance.business.course.dto.CourseQueryDTO" resultMap="BizCourseResult">
@@ -80,11 +66,10 @@
         order by c.sort_order asc, c.id asc
     </select>
 
-    <select id="selectPublishedCourseList" resultMap="PublishedCourseResult">
+    <select id="selectPublishedCourseList" resultMap="BizCourseResult">
         select <include refid="publishedCourseColumns" />
         from biz_course c
         join biz_course_category k on k.code = c.category and k.del_flag = '0' and k.status = '1'
-        left join biz_course_schedule s on s.course_id = c.id and s.del_flag = '0'
         where c.del_flag = '0' and c.status = '1'
         <if test="category != null and category != ''">
             and c.category = #{category}
@@ -98,7 +83,7 @@
                 or c.audience like concat('%', #{keyword}, '%')
             )
         </if>
-        order by c.sort_order asc, c.id asc, s.start_date asc, s.start_time asc, s.id asc
+        order by c.sort_order asc, c.id asc
     </select>
 
     <select id="selectCourseById" resultMap="BizCourseResult">
@@ -106,16 +91,12 @@
         where c.id = #{id} and c.del_flag = '0'
     </select>
 
-    <select id="selectPublishedCourseById" resultMap="PublishedCourseResult">
+    <select id="selectPublishedCourseById" resultMap="BizCourseResult">
         select <include refid="publishedCourseColumns" />
         from biz_course c
         join biz_course_category k on k.code = c.category and k.del_flag = '0' and k.status = '1'
-        left join biz_course_schedule s on s.course_id = c.id and s.del_flag = '0'
         where c.id = #{id} and c.del_flag = '0' and c.status = '1'
-        order by case when (<include refid="com.jiance.business.course.mapper.BizCourseScheduleMapper.reason" />) is null then 0
-                      when (<include refid="com.jiance.business.course.mapper.BizCourseScheduleMapper.reason" />) = '已开班' then 2
-                      else 1 end,
-                 s.start_date asc, s.start_time asc, s.id asc
+        <if test="lock">for update</if>
     </select>
 
     <select id="lockCourse" resultMap="BizCourseResult">
@@ -126,11 +107,11 @@
     <insert id="insertCourse" parameterType="com.jiance.business.course.domain.BizCourse" useGeneratedKeys="true" keyProperty="id">
         insert into biz_course (
             name, short_title, category, online_pay_enabled, price_fen, total_hours, training_days, teaching_mode, class_type, hours_desc, audience, delivery_desc,
-            cover_url, intro, is_home_recommend, sort_order, status, del_flag,
+            contact_id, cover_url, intro, is_home_recommend, sort_order, status, del_flag,
             create_by, create_time, update_by, update_time
         ) values (
             #{name}, #{shortTitle}, #{category}, #{onlinePayEnabled}, #{priceFen}, #{totalHours}, #{trainingDays}, #{teachingMode}, #{classType}, #{hoursDesc}, #{audience}, #{deliveryDesc},
-            #{coverUrl}, #{intro}, #{isHomeRecommend}, #{sortOrder}, #{status}, '0',
+            #{contactId}, #{coverUrl}, #{intro}, #{isHomeRecommend}, #{sortOrder}, #{status}, '0',
             #{createBy}, sysdate(), #{updateBy}, sysdate()
         )
     </insert>
@@ -148,7 +129,7 @@
             hours_desc = #{hoursDesc},
             audience = #{audience},
             delivery_desc = #{deliveryDesc},
-            cover_url = #{coverUrl},
+            contact_id = #{contactId}, cover_url = #{coverUrl},
             intro = #{intro},
             is_home_recommend = #{isHomeRecommend},
             sort_order = #{sortOrder},

@@ -68,14 +68,30 @@ public class ImageStorage {
         return MEMBER_AVATAR.matcher(url).matches();
     }
 
+    static boolean isImage(MultipartFile file) {
+        return TYPES.containsKey(FileUploadUtils.getExtension(file).toLowerCase(Locale.ROOT));
+    }
+
+    // 仅由图库在登记失败时，清理刚生成的文件。
+    void discardUpload(String url) {
+        try {
+            if (client == null) Files.deleteIfExists(Path.of(JianceConfig.getProfile(),url.substring("/profile/".length())));
+            else client.removeObject(io.minio.RemoveObjectArgs.builder().bucket(bucket)
+                .object(url.substring("/profile/eos/".length())).build());
+        } catch (Exception e) {
+            log.warn("图库登记失败后无法清理文件 {}",url,e);
+        }
+    }
+
     public String upload(MultipartFile file, boolean avatar) throws Exception {
         String ext = FileUploadUtils.getExtension(file).toLowerCase(Locale.ROOT);
-        if (client==null || !TYPES.containsKey(ext)) {
-            if (avatar) return FileUploadUtils.upload(JianceConfig.getAvatarPath(),file,MimeTypeUtils.IMAGE_EXTENSION,true);
-            return FileUploadUtils.upload(JianceConfig.getUploadPath(),file);
-        }
+        if (!avatar && !isImage(file)) return FileUploadUtils.upload(JianceConfig.getUploadPath(),file);
         FileUploadUtils.assertAllowed(file, MimeTypeUtils.IMAGE_EXTENSION);
         validateImage(file, ext);
+        if (client == null) {
+            String dir = avatar ? JianceConfig.getAvatarPath() : JianceConfig.getUploadPath();
+            return FileUploadUtils.upload(dir,file,MimeTypeUtils.IMAGE_EXTENSION,true);
+        }
         String key = (avatar ? "avatar/" : "upload/") + UUID.randomUUID() + "." + ext;
         try (InputStream in = file.getInputStream()) {
             return put(key,ext,in,file.getSize());

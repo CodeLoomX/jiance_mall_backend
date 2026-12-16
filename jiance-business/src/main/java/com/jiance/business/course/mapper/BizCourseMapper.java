@@ -3,7 +3,6 @@ package com.jiance.business.course.mapper;
 import java.util.List;
 import org.apache.ibatis.annotations.Param;
 import com.jiance.business.course.domain.BizCourse;
-import com.jiance.business.course.domain.PublishedCourse;
 import com.jiance.business.course.dto.CourseQueryDTO;
 
 /**
@@ -13,11 +12,11 @@ public interface BizCourseMapper
 {
     List<BizCourse> selectCourseList(CourseQueryDTO query);
 
-    List<PublishedCourse> selectPublishedCourseList(@Param("category") String category, @Param("keyword") String keyword);
+    List<BizCourse> selectPublishedCourseList(@Param("category") String category, @Param("keyword") String keyword);
 
     BizCourse selectCourseById(@Param("id") Long id);
 
-    PublishedCourse selectPublishedCourseById(@Param("id") Long id);
+    BizCourse selectPublishedCourseById(@Param("id") Long id, @Param("lock") boolean lock);
 
     int insertCourse(BizCourse course);
 

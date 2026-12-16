@@ -30,29 +30,32 @@
     </resultMap>
 
     <resultMap id="ScheduleStudentResult" type="com.jiance.business.course.vo.ScheduleStudentVO">
+        <id property="orderId" column="order_id" />
+        <result property="memberId" column="member_id" />
+        <result property="itemName" column="item_name" />
         <result property="orderNo"      column="order_no" />
         <result property="payMethod" column="pay_method" />
         <result property="studentName"  column="student_name" />
         <result property="studentPhone" column="student_phone" />
         <result property="orderStatus"  column="order_status" />
         <result property="buyerRemark"  column="buyer_remark" />
+        <result property="payTime"      column="pay_time" />
         <result property="createTime"   column="create_time" />
     </resultMap>
 
     <!-- 数据库统一使用北京时间。仅有日期的存量班期展示日期，待教务补录后才可占位。 -->
     <sql id="nowBj">timestampadd(hour,8,utc_timestamp())</sql>
     <sql id="reason">
-        case when c.id is null or c.status!='1' or k.code is null then '课程已下架'
+        case when s.enroll_status='archived' then '历史班期'
              when s.start_date &lt; date(<include refid="com.jiance.business.course.mapper.BizCourseScheduleMapper.nowBj"/>)
                   or timestamp(s.start_date,s.start_time) &lt;= <include refid="com.jiance.business.course.mapper.BizCourseScheduleMapper.nowBj"/> then '已开班'
              when s.enrollment_open=0 then '已关闭'
-             when s.deadline &lt;= <include refid="com.jiance.business.course.mapper.BizCourseScheduleMapper.nowBj"/> then '已截止'
-             when s.start_time is null or s.deadline is null then '时间待补全'
+             when s.start_time is null then '时间待补全'
              when (s.enrolled_count+s.mock_count) >= s.capacity then '已满班'
              else null end
     </sql>
     <sql id="status">
-        case (<include refid="com.jiance.business.course.mapper.BizCourseScheduleMapper.reason"/>) when '已满班' then 'full'
+        case (<include refid="com.jiance.business.course.mapper.BizCourseScheduleMapper.reason"/>) when '历史班期' then 'archived' when '已满班' then 'full'
              else case when (<include refid="com.jiance.business.course.mapper.BizCourseScheduleMapper.reason"/>) is not null then 'closed'
                        when s.capacity-(s.enrolled_count+s.mock_count) &lt;= 3 then 'nearly_full' else 'open' end end
     </sql>
@@ -63,26 +66,25 @@
                <include refid="reason"/> reason, <include refid="status"/> enroll_status, s.version, s.sale_version, s.del_flag,
                s.create_by, s.create_time, s.update_by, s.update_time
         from biz_course_schedule s
-        left join biz_course c on c.id = s.course_id and c.del_flag = '0'
-        left join biz_course_category k on k.code=c.category and k.status='1' and k.del_flag='0'
+        left join biz_course c on c.id = s.course_id
     </sql>
 
     <select id="selectScheduleList" parameterType="com.jiance.business.course.dto.ScheduleQueryDTO" resultMap="BizCourseScheduleResult">
         <include refid="selectScheduleColumns" />
         where s.del_flag = '0'
         <if test="courseId != null">
-            and s.course_id = #{courseId}
+            and (s.course_id = #{courseId}
+                <if test="enrollStatus == 'assignable'">or s.course_id is null</if>)
         </if>
         <if test="scheduleName != null and scheduleName != ''">
             and (s.schedule_name like concat('%', #{scheduleName}, '%') or c.name like concat('%', #{scheduleName}, '%'))
         </if>
         <if test="enrollStatus != null and enrollStatus != ''">
             <choose>
-                <when test="enrollStatus == 'closed'">and (<include refid="reason"/>) = '已截止'</when>
+                <when test="enrollStatus == 'assignable'">and (<include refid="reason"/>) is null</when>
                 <when test="enrollStatus == 'unconfirmed'">and (<include refid="reason"/>) = '时间待补全'</when>
                 <when test="enrollStatus == 'paused'">and (<include refid="reason"/>) = '已关闭'</when>
                 <when test="enrollStatus == 'started'">and (<include refid="reason"/>) = '已开班'</when>
-                <when test="enrollStatus == 'offline'">and (<include refid="reason"/>) = '课程已下架'</when>
                 <otherwise>and (<include refid="status"/>) = #{enrollStatus}</otherwise>
             </choose>
         </if>
@@ -92,12 +94,27 @@
         <if test="location != null and location != ''">
             and s.location like concat('%', #{location}, '%')
         </if>
-        order by s.start_date asc, s.start_time, s.id asc
+        <if test="unmatchedOnly">
+            and s.enrolled_count > (select count(*) from trade_order o
+                where o.schedule_id=s.id and o.del_flag='0' and o.seat_status='confirmed' and o.pay_method!='mock')
+        </if>
+        order by (s.enroll_status='archived') asc,
+                 case when s.enroll_status='archived' then s.start_date end desc,
+                 s.start_date asc, s.start_time, s.id asc
     </select>
 
     <select id="selectScheduleById" resultMap="BizCourseScheduleResult">
         <include refid="selectScheduleColumns" />
         where s.id = #{id} and s.del_flag = '0'
+    </select>
+
+    <select id="hasSameSchedule" resultType="boolean">
+        select exists(select 1 from biz_course_schedule
+            where del_flag='0' and course_id=#{courseId} and schedule_name=#{scheduleName}
+              and start_date=#{startDate} and location=#{location}
+            <if test="id != null">and id != #{id}</if>
+            <if test="startTime != null">and (start_time is null or start_time=#{startTime})</if>
+        )
     </select>
 
     <insert id="insertSchedule" parameterType="com.jiance.business.course.domain.BizCourseSchedule" useGeneratedKeys="true" keyProperty="id">
@@ -137,16 +154,6 @@
         </foreach>
     </update>
 
-    <select id="countActiveSchedulesByCourseIds" resultType="int">
-        select count(1)
-        from biz_course_schedule
-        where del_flag = '0'
-          and course_id in
-        <foreach collection="courseIds" item="cid" open="(" separator="," close=")">
-            #{cid}
-        </foreach>
-    </select>
-
     <select id="lockSchedule" resultMap="BizCourseScheduleResult">
         <include refid="selectScheduleColumns"/>
         where s.id=#{id} and s.del_flag='0' for update
@@ -166,14 +173,14 @@
             'enrollmentOpen',enrollment_open),#{operator} from biz_course_schedule where id=#{id}
     </insert>
     <select id="selectScheduleStudents" resultMap="ScheduleStudentResult">
-        select order_no, pay_method, student_name,
-               case when length(student_phone)>=11 then concat(left(student_phone,3),'****',right(student_phone,4)) else '****' end student_phone, if(pay_status='refunding','refunding',order_status) order_status, buyer_remark, create_time
+        select id as order_id, member_id, item_name, order_no, pay_method, student_name,
+               case when length(student_phone)>=11 then concat(left(student_phone,3),'****',right(student_phone,4)) else '****' end student_phone, if(pay_status='refunding','refunding',order_status) order_status, buyer_remark, create_time, date_format(pay_time,'%Y-%m-%d %H:%i:%s') pay_time
         from trade_order
         where del_flag = '0'
           and schedule_id = #{scheduleId}
           and pay_status in ('paid','refunding') and biz_type='course' and seat_status='confirmed'
           and order_status in ('pending_confirm', 'scheduled', 'completed')
-        order by create_time desc
+        order by trade_order.pay_time desc, id desc
     </select>
 
 </mapper>

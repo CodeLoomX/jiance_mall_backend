@@ -1,8 +1,5 @@
 package com.jiance.business.course.vo;
 
-import java.time.LocalDate;
-import com.fasterxml.jackson.annotation.JsonFormat;
-
 /**
  * 小程序端认证课程列表卡片 VO
  */
@@ -19,13 +16,6 @@ public class CourseCardVO
     private String coverUrl;
     private String intro;
     private Integer isHomeRecommend;
-
-    /** 优先显示最近可报日期。仅有日期的待确认班期也展示，是否可报以 canEnroll 为准。 */
-    @JsonFormat(pattern = "yyyy-MM-dd")
-    private LocalDate nearestStartDate;
-
-    /** 与 nearestStartDate 对应的班期名称 */
-    private String nearestScheduleName;
 
     public Long getId()
     {
@@ -137,26 +127,6 @@ public class CourseCardVO
         this.isHomeRecommend = isHomeRecommend;
     }
 
-    public LocalDate getNearestStartDate()
-    {
-        return nearestStartDate;
-    }
-
-    public void setNearestStartDate(LocalDate nearestStartDate)
-    {
-        this.nearestStartDate = nearestStartDate;
-    }
-
-    public String getNearestScheduleName()
-    {
-        return nearestScheduleName;
-    }
-
-    public void setNearestScheduleName(String nearestScheduleName)
-    {
-        this.nearestScheduleName = nearestScheduleName;
-    }
-
     private Integer totalHours;
     public Integer getTotalHours() { return totalHours; }
     public void setTotalHours(Integer totalHours) { this.totalHours = totalHours; }
@@ -180,24 +150,6 @@ public class CourseCardVO
     private String categoryIcon;
     public String getCategoryIcon() { return categoryIcon; }
     public void setCategoryIcon(String categoryIcon) { this.categoryIcon = categoryIcon; }
-
-    private Boolean canEnroll;
-    public Boolean getCanEnroll() { return canEnroll; }
-    public void setCanEnroll(Boolean canEnroll) { this.canEnroll = canEnroll; }
-
-    private String unavailableReason;
-    public String getUnavailableReason() { return unavailableReason; }
-    public void setUnavailableReason(String unavailableReason) { this.unavailableReason = unavailableReason; }
-
-    private Integer remainingCount;
-    public Integer getRemainingCount() { return remainingCount; }
-    public void setRemainingCount(Integer remainingCount) { this.remainingCount = remainingCount; }
-
-    @com.fasterxml.jackson.annotation.JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
-    private java.time.LocalDateTime nearestDeadline;
-    public java.time.LocalDateTime getNearestDeadline() { return nearestDeadline; }
-    public void setNearestDeadline(java.time.LocalDateTime nearestDeadline) { this.nearestDeadline = nearestDeadline; }
-
 
     private Boolean onlinePayEnabled;
     public Boolean getOnlinePayEnabled() { return onlinePayEnabled; }

@@ -1,4 +1,4 @@
--- 仅供空白演示库在 03 后手动执行，人数为模拟占位，不代表支付。
+-- 仅供空白演示库在 06 后手动执行，人数为模拟占位，不代表支付。
 SET NAMES utf8mb4;
 -- 默认种子数据（内容模块）
 -- ----------------------------
@@ -15,6 +15,13 @@ VALUES
 -- http://www.jiancenj.com/lianxiwomen/  总部地址、热线及服务时间
 -- http://www.jiancenj.com/xinwendongtai/497.html  2025 年南京工匠学院建设点
 -- http://www.jiancenj.com/xinwendongtai/562.html  2026 年江苏省总工会重点支持建设名单
+INSERT INTO biz_contact(name,phone,create_by)
+SELECT '公司客服','025-84804339','demo' WHERE NOT EXISTS (SELECT 1 FROM cms_intro_config WHERE config_key='company_profile');
+SET @demo_contact=LAST_INSERT_ID();
+INSERT INTO biz_image(url,name,create_by)
+SELECT image_url,SUBSTRING_INDEX(image_url,'/',-1),'demo' FROM cms_banner WHERE image_url LIKE '/profile/banner/%'
+ON DUPLICATE KEY UPDATE id=biz_image.id;
+
 INSERT IGNORE INTO cms_intro_config (id, config_key, title, content_json, del_flag, create_by, create_time)
 VALUES
 (1, 'company_profile', '建策科技',
@@ -26,16 +33,13 @@ VALUES
             '系统集成',
             '南京工匠学院建设点'),
         'images', JSON_ARRAY(),
-        'wechat', '',
+        'contactId', CAST(@demo_contact AS UNSIGNED),
         'address', '南京市玄武区珠江路185号佳汇大厦4楼403室',
-        'hotline', '025-84804339',
         'logoUrl', '',
         'summary', CONCAT('南京建策科技股份有限公司成立于 2004 年，总部位于南京。公司为企业提供信息与通信技术（ICT）服务，业务涵盖工程师培训、人才派遣、系统集成和技术服务。', CHAR(10 USING utf8mb4), '', CHAR(10 USING utf8mb4), '建策于 2008 年取得 H3C 授权培训中心资质，2013 年成为红帽授权合作伙伴。除认证培训外，公司还提供 Pearson VUE 等考试服务。', CHAR(10 USING utf8mb4), '', CHAR(10 USING utf8mb4), '2014 年 7 月 16 日，建策在全国中小企业股份转让系统挂牌，证券代码 830868。2020 年入选江苏省产教融合型试点企业，2023 年入选江苏省职业教育教师企业实践基地。'),
         'website', 'http://www.jiancenj.com',
-        'qrcodeUrl', '',
         'stockCode', '830868',
         'workHours', CONCAT('周一 08:30-17:30', CHAR(10 USING utf8mb4), '周二 08:30-17:30', CHAR(10 USING utf8mb4), '周三 08:30-17:30', CHAR(10 USING utf8mb4), '周四 08:30-17:30', CHAR(10 USING utf8mb4), '周五 08:30-17:30'),
-        'dialNumber', '02584804339',
         'serviceHours', JSON_ARRAY(JSON_OBJECT('day', 1, 'start', '08:30', 'end', '17:30'),
             JSON_OBJECT('day', 2, 'start', '08:30', 'end', '17:30'),
             JSON_OBJECT('day', 3, 'start', '08:30', 'end', '17:30'),
@@ -64,8 +68,8 @@ VALUES
 INSERT IGNORE INTO cms_notice (id, title, category, summary, content, is_top, publish_time, expire_time, status, del_flag, create_by, create_time)
 VALUES
 (1, '12 月 H3CNE / 红帽 RHCE 线下真机实训班火热招生中', 'class_open',
- '本期线下班配备全真机实验环境，支持小程序在线支付直接锁定席位，开班前由教务统一安排入群。',
- '各位学员：12 月 H3CNE / 红帽 RHCE 线下真机实训班现已全面开放报名。本期班期配备建策科技软件大道实训中心全真机实验环境，由原厂认证讲师全程面授带教，支持小程序在线选班期与微信支付锁定席位，开班前教务老师将第一时间联系确认排班并拉群通知。',
+ 'H3CNE 和红帽 RHCE 课程均提供真机实训。报名后，教务会联系您确认上课时间。',
+ '12 月 H3CNE 和红帽 RHCE 线下真机实训课程开放报名。课程由原厂认证讲师面授，在建策科技软件大道实训中心开展真机练习。您可以在报名时备注方便上课的时间。付款后，教务会根据报名人数和学员时间安排班级。排班后，可在小程序「我的订单」查看上课时间和地点。',
  1, SYSDATE(), '2026-12-31 23:59:59', '1', '0', 'admin', SYSDATE()),
 (2, '南京工匠学院首批 6 门职工数字化赋能示范精品课正式上线', 'academy_news',
  '覆盖园区网故障排错、Linux 自动化运维、AI 办公提效与等保安全加固，支持小程序高清点播与外链学习。',

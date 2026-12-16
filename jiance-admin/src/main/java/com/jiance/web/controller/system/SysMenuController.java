@@ -152,6 +152,7 @@ public class SysMenuController extends BaseController
     @DeleteMapping("/{menuId}")
     public AjaxResult remove(@PathVariable("menuId") Long menuId)
     {
+        if (SysMenu.isBuiltInId(menuId)) return warn("内置菜单不能删除");
         if (menuService.hasChildByMenuId(menuId))
         {
             return warn("存在子菜单,不允许删除");

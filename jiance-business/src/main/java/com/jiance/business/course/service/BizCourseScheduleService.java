@@ -21,8 +21,17 @@ public interface BizCourseScheduleService
 
     int deleteSchedules(Long[] ids, String operator);
 
-    /** 查看某班期已报名学员名单 */
-    List<ScheduleStudentVO> listScheduleStudents(Long scheduleId);
+    /** 名单与班期人数来自同一个读取时点。 */
+    record Roster(BizCourseSchedule plan, List<ScheduleStudentVO> students) {
+        public long registered() {
+            return students.stream().filter(row -> !"mock".equals(row.getPayMethod())).count();
+        }
+        public long unmatched() {
+            return Math.max(0L, plan.getEnrolledCount() - plan.getMockCount() - registered());
+        }
+    }
+
+    Roster getRoster(Long scheduleId);
 
     List<String> conflicts(Long id, java.time.LocalDate date, String location);
 

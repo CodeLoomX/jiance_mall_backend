@@ -3,7 +3,6 @@ package com.jiance.business.order;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
-import com.jiance.business.content.service.ContentCacheService;
 import com.jiance.business.course.dto.StrictInteger;
 import com.jiance.business.course.mapper.BizCourseMapper;
 import com.jiance.business.course.mapper.BizCourseScheduleMapper;
@@ -25,7 +24,7 @@ public class OfflineOrders {
     public record Entry(String requestKey, String type, Long itemId, Long scheduleId, Integer version,
         Integer scheduleVersion, Long memberId, Integer profileVersion, String name, String phone,
         @JsonDeserialize(using=StrictInteger.class) Integer amountFen, String receivedAt, String remark,
-        Long inquiryId, boolean counted) {}
+        Long inquiryId, boolean counted, boolean historical, boolean completed) {}
     private record Sale(String name, int version, String scheduleName, Object date, Object time, String location,
                         String teachingMode, JSONObject snapshot) {}
     private static final String LEGACY = """
@@ -36,41 +35,50 @@ public class OfflineOrders {
     private final BizCourseMapper courses;
     private final BizCourseScheduleMapper schedules;
     private final ProductService products;
-    private final ContentCacheService cache;
 
     public OfflineOrders(TradeData db, BizCourseMapper courses, BizCourseScheduleMapper schedules,
-                         ProductService products, ContentCacheService cache) {
+                         ProductService products) {
         this.db=db;
         this.courses=courses;
         this.schedules=schedules;
         this.products=products;
-        this.cache=cache;
     }
 
-    public List<Map<String,Object>> options(String type, String keyword, Long itemId) {
+    public List<Map<String,Object>> options(String type, String keyword, Long itemId, Long scheduleId, boolean historical) {
         String term = "%" + clean(keyword,100) + "%";
         if ("product".equals(type)) {
             return db.list("""
-                select id item_id,name,price_fen,price_label,sale_version version from biz_product
-                where status='1' and del_flag='0' and name like ? and (? is null or id=?)
+                select id item_id,name,price_fen,price_label,sale_version version,status from biz_product
+                where (status='1' or ?) and del_flag='0' and name like ? and (? is null or id=?)
                 order by sort_order,id desc limit 50
-                """,term,itemId,itemId);
+                """,historical,term,itemId,itemId);
         }
         if (!"course".equals(type)) throw new ServiceException("请选择项目类型",400);
+        // 日常收款只选课程。历史补录和已有占位的名单仍需定位原班期。
+        if (!historical && scheduleId==null) {
+            return db.list("""
+                select c.id item_id,c.name,c.price_fen,c.sale_version version,c.status
+                from biz_course c join biz_course_category k on c.category=k.code
+                where c.status='1' and c.del_flag='0' and k.status='1' and k.del_flag='0'
+                  and c.name like ? and (? is null or c.id=?)
+                order by c.sort_order,c.id limit 100
+                """,term,itemId,itemId);
+        }
         return db.list("""
             select c.id item_id,c.name,c.price_fen,c.sale_version version,s.sale_version schedule_version,
-              s.id schedule_id,s.schedule_name,s.start_date,s.start_time,s.location,
+              s.id schedule_id,s.schedule_name,s.start_date,s.start_time,s.location,c.status,
               s.capacity-s.mock_count-s.enrolled_count remaining,
-              (s.enrollment_open=1 and s.deadline>timestampadd(hour,8,utc_timestamp()) and timestamp(s.start_date,s.start_time)>timestampadd(hour,8,utc_timestamp())
+              (? and timestamp(s.start_date,coalesce(s.start_time,'23:59:59'))<=timestampadd(hour,8,utc_timestamp())
                 and s.capacity>s.mock_count+s.enrolled_count) available,
             """ + LEGACY + """
               unmatched from biz_course_schedule s join biz_course c on c.id=s.course_id
               join biz_course_category k on c.category=k.code
-            where c.status='1' and k.status='1' and c.del_flag='0' and k.del_flag='0' and s.del_flag='0'
+            where ((c.status='1' and k.status='1' and s.enroll_status<>'archived') or ?) and c.del_flag='0' and k.del_flag='0' and s.del_flag='0'
               and (c.name like ? or s.schedule_name like ? or s.location like ?) and (? is null or c.id=?)
+              and (? is null or s.id=?)
             having available=1 or unmatched>0
-            order by available desc, s.start_date>=curdate() desc, s.start_date,s.id limit 100
-            """,term,term,term,itemId,itemId);
+            order by available desc, case when ? then s.start_date end desc, s.start_date>=curdate() desc, s.start_date,s.id limit 100
+            """,historical,historical,term,term,term,itemId,itemId,scheduleId,scheduleId,historical);
     }
 
     static LocalDateTime received(String value, LocalDateTime now) {
@@ -87,20 +95,38 @@ public class OfflineOrders {
     private Sale load(Entry body, Contact contact) {
         if ("product".equals(body.type())) {
             if (body.counted() || body.scheduleId()!=null) throw new ServiceException("商品无需选择班期",400);
-            var product=products.detail(body.itemId(),false,true);
+            var product=products.detail(body.itemId(),body.historical(),true);
             var snapshot=new JSONObject();
             for (String key: List.of("specs","unit","deliveryDesc")) snapshot.put(key,product.get(key));
             if (Objects.toString(snapshot.get("unit"),"").isBlank()) snapshot.put("unit","份");
             return new Sale((String)product.get("name"),(int)number(product,"saleVersion"),null,null,null,null,null,snapshot);
         }
-        if (!"course".equals(body.type()) || body.scheduleId()==null) throw new ServiceException("请选择课程班期",400);
+        if (!"course".equals(body.type())) throw new ServiceException("请选择课程",400);
         var course=courses.lockCourse(body.itemId());
-        if (course==null || !"1".equals(course.getStatus())) throw new ServiceException("该课程已下架",409);
+        if (course==null || (!body.historical() && !"1".equals(course.getStatus()))) throw new ServiceException("该课程已下架",409);
+        if (!body.historical() && !body.counted()) {
+            if (body.scheduleId()!=null || body.scheduleVersion()!=null)
+                throw new ServiceException("请按课程登记收款，再到开班计划分配学员",409);
+            var details=new JSONObject();
+            details.put("category",course.getCategory());
+            details.put("hours",course.getHoursDesc());
+            return new Sale(course.getName(),course.getSaleVersion(),null,null,null,null,course.getTeachingMode(),details);
+        }
+        if (body.scheduleId()==null) throw new ServiceException("请选择原班期",400);
         var plan=schedules.lockSchedule(body.scheduleId());
         if (plan==null || !body.itemId().equals(plan.getCourseId()) || !Objects.equals(plan.getSaleVersion(),body.scheduleVersion()))
             throw new ServiceException("班期已变化，请重新选择",409);
-        if (plan.getUnavailableReason()!=null && (!body.counted() || "课程已下架".equals(plan.getUnavailableReason())))
-            throw new ServiceException(plan.getUnavailableReason(),409);
+        if ("archived".equals(plan.getEnrollStatus()) && !body.historical())
+            throw new ServiceException("请使用历史补录办理该班期",409);
+        if (body.historical()) {
+            if (db.count("select count(*) from biz_course_category where code=? and del_flag='0'",course.getCategory())!=1)
+                throw new ServiceException("课程类别已删除",409);
+            if ((!body.counted() || body.completed()) && db.count("""
+                select count(*) from biz_course_schedule where id=?
+                and timestamp(start_date,coalesce(start_time,'23:59:59'))<=timestampadd(hour,8,utc_timestamp())
+                """,body.scheduleId())!=1)
+                throw new ServiceException("未开班只能补全原有名单，不能新增名额或标为完成",409);
+        }
         if (db.one("""
             select id from trade_order where schedule_id=? and seat_status in ('held','confirmed')
             and del_flag='0' and (member_id=? or (student_phone=? and student_name=?)) limit 1 for update
@@ -112,10 +138,10 @@ public class OfflineOrders {
         } else {
             int used=db.update("""
                 update biz_course_schedule set enrolled_count=enrolled_count+1,version=version+1
-                where id=? and enrollment_open=1 and del_flag='0' and enrolled_count+mock_count<capacity
-                and deadline>timestampadd(hour,8,utc_timestamp()) and timestamp(start_date,start_time)>timestampadd(hour,8,utc_timestamp())
+                where id=? and del_flag='0' and enrolled_count+mock_count<capacity and
+                timestamp(start_date,coalesce(start_time,'23:59:59'))<=timestampadd(hour,8,utc_timestamp())
                 """,body.scheduleId());
-            if (used!=1) throw new ServiceException("班期已截止或已满，请重新选择",409);
+            if (used!=1) throw new ServiceException("请核对原班期的时间和剩余名额",409);
         }
         var snapshot=new JSONObject();
         snapshot.put("category",course.getCategory());
@@ -138,7 +164,7 @@ public class OfflineOrders {
         if (!Objects.equals(row.get("sourceInquiryId"),request.inquiryId()) ||
             !Objects.equals(row.get("memberId"),request.memberId()) || !request.type().equals(row.get("bizType")) ||
             !Objects.equals(request.itemId(),row.get(request.type().equals("course")?"courseId":"productId")) ||
-            !Objects.equals(row.get("scheduleId"),request.scheduleId()) || !Objects.equals(row.get("paidFen"),request.amountFen()))
+            (request.scheduleId()!=null && !Objects.equals(row.get("scheduleId"),request.scheduleId())) || !Objects.equals(row.get("paidFen"),request.amountFen()))
             throw new ServiceException("本次补录已保存，请刷新订单列表",409);
         return Map.of("id",row.get("id"),"orderNo",no);
     }
@@ -148,6 +174,9 @@ public class OfflineOrders {
         String key=required(body.requestKey(),64,"请求编号");
         if (body.itemId()==null || body.type()==null) throw new ServiceException("请选择成交项目",400);
         if (body.amountFen()==null || body.amountFen()<=0) throw new ServiceException("请填写实收金额",400);
+        if (body.historical() && (body.receivedAt()==null || body.receivedAt().isBlank()))
+            throw new ServiceException("历史订单请填写原收款时间",400);
+        if (!body.historical() && body.completed()) throw new ServiceException("只有历史补录可直接登记已完成",400);
         String no="L"+UUID.nameUUIDFromBytes((actor+":"+key).getBytes(StandardCharsets.UTF_8)).toString().replace("-","");
         var existing=original(no,body,false);
         if (existing!=null) return existing;
@@ -181,29 +210,33 @@ public class OfflineOrders {
         }
         Contact contact=new Contact(name,phone);
         contact.requireBoth();
+        var retry=original(no,body,true);
+        if (retry!=null) return retry;
         var sale=load(body,contact);
         if (!Objects.equals(body.version(),sale.version())) throw new ServiceException("项目信息已变化，请重新选择",409);
         boolean course="course".equals(body.type());
+        String status = body.completed() ? "completed" : !course ? "pending_delivery"
+            : body.scheduleId() == null ? "pending_schedule" : "pending_confirm";
         try {
             db.update("""
                 insert into trade_order(order_no,member_id,request_key,source_inquiry_id,biz_type,course_id,schedule_id,product_id,
                 item_name,schedule_name,start_date,start_time,location,teaching_mode,snapshot,sale_version,student_name,student_phone,
-                contact_version,confirmed_at,buyer_remark,amount_fen,paid_fen,pay_method,pay_status,order_status,seat_status,expire_time,pay_time)
-                values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,now(),?,?,?,'offline','paid',?,?,?,?)
+                contact_version,confirmed_at,buyer_remark,amount_fen,paid_fen,pay_method,pay_status,order_status,seat_status,expire_time,pay_time,historical)
+                values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,now(),?,?,?,'offline','paid',?,?,?,?,?)
                 """,no,body.memberId(),no,body.inquiryId(),body.type(),course?body.itemId():null,body.scheduleId(),course?null:body.itemId(),
                 sale.name(),sale.scheduleName(),sale.date(),sale.time(),sale.location(),sale.teachingMode(),sale.snapshot().toJSONString(),
                 sale.version(),contact.name(),contact.phone(),profileVersion,clean(body.remark(),300),body.amountFen(),body.amountFen(),
-                course?"pending_confirm":"pending_delivery",course?"confirmed":"none",time,time);
+                status,
+                body.scheduleId()==null?"none":"confirmed",time,time,body.historical());
         } catch (org.springframework.dao.DuplicateKeyException ex) {
             throw new ServiceException("该记录已补录，请刷新订单列表",409);
         }
         long id=db.count("select id from trade_order where order_no=?",no);
-        db.event("order",id,body.memberId(),actor,"线下补录",body.counted()?"使用已统计名额":sale.name());
+        db.event("order",id,body.memberId(),actor,body.historical()?"历史补录":"线下补录",body.counted()?"使用已统计名额":sale.name());
         if (body.inquiryId()!=null) {
             db.update("update trade_inquiry set status='closed' where id=?",body.inquiryId());
             db.event("inquiry",body.inquiryId(),body.memberId(),actor,"线下成交",no);
         }
-        if (course) cache.evictHomeInit();
         return Map.of("id",id,"orderNo",no);
     }
 
@@ -216,27 +249,32 @@ public class OfflineOrders {
         if (source!=null) db.one("select id from trade_inquiry where id=? for update",source);
         if (info.get("scheduleId")!=null) db.one("select id from biz_course_schedule where id=? for update",info.get("scheduleId"));
         var order=db.one("select * from trade_order where id=? for update",id);
+        TradeScope.current().require(order.get("bizType"));
+        if (!Objects.equals(info.get("scheduleId"),order.get("scheduleId")))
+            throw new ServiceException("排班已变化，请刷新订单",409);
+        boolean history=Boolean.TRUE.equals(order.get("historical")) || "1".equals(String.valueOf(order.get("historical")));
+        if (history && !SecurityUtils.hasPermi("business:order:history")) throw new ServiceException("没有历史补录权限",403);
+        boolean correction=history && !refunded && "completed".equals(order.get("orderStatus"));
         if (!"offline".equals(order.get("payMethod")) || !"paid".equals(order.get("payStatus")) ||
-            !Set.of("pending_confirm","pending_delivery","scheduled").contains(order.get("orderStatus")))
+            (!correction && !Set.of("pending_schedule","pending_confirm","pending_delivery","scheduled").contains(order.get("orderStatus"))))
             throw new ServiceException("只能处理未完成的线下订单",409);
         if (order.get("scheduleId")!=null) {
             // 原有席位误录时退回待补名单，学员实际退班时才减少已占数。
             if ((refunded || !JSON.parseObject(order.get("snapshot").toString()).getBooleanValue("counted"))
                 && db.update("update biz_course_schedule set enrolled_count=enrolled_count-1,version=version+1 where id=? and enrolled_count>0",order.get("scheduleId"))!=1)
                 throw new ServiceException("名额记录异常，请核对",409);
-            cache.evictHomeInit();
         }
         var member=(Long)order.get("memberId");
         if (refunded) {
             db.update("""
                 update trade_order set order_status='refunded',pay_status='refunded',refund_time=now(),
-                seat_status=if(biz_type='course','released','none') where id=?
+                seat_status=if(schedule_id is null,'none','released') where id=?
                 """,id);
             db.event("order",id,member,actor,"登记线下退款",note);
             return;
         }
         db.update("""
-            update trade_order set order_status='voided',pay_status='voided',seat_status=if(biz_type='course','released','none'),
+            update trade_order set order_status='voided',pay_status='voided',seat_status=if(schedule_id is null,'none','released'),
             close_time=now(),source_inquiry_id=null where id=?
             """,id);
         if (source!=null) {

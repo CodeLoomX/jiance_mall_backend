@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS trade_order (
  member_id BIGINT, source_inquiry_id BIGINT, request_key VARCHAR(64) COLLATE utf8mb4_bin NOT NULL,
  biz_type VARCHAR(16) NOT NULL, course_id BIGINT, schedule_id BIGINT, product_id BIGINT,
  item_name VARCHAR(120) NOT NULL, schedule_name VARCHAR(120), start_date DATE, start_time TIME,
+ assigned_at DATETIME NULL COMMENT '本次教务排班时间',
  location VARCHAR(255), teaching_mode VARCHAR(60), snapshot JSON NOT NULL, sale_version INT NOT NULL,
  student_name VARCHAR(50) NOT NULL, student_phone VARCHAR(20) NOT NULL,
  contact_version INT NOT NULL, confirmed_at DATETIME NOT NULL, buyer_remark VARCHAR(300),
@@ -49,8 +50,11 @@ CREATE TABLE IF NOT EXISTS trade_order (
  KEY idx_order_schedule(schedule_id,pay_status), KEY idx_order_product(product_id), KEY idx_order_expire(pay_status,expire_time),
  KEY idx_order_phone(student_phone),
  CHECK (amount_fen>0 AND student_phone<>'' AND student_name<>''),
- CHECK ((biz_type='course' AND course_id IS NOT NULL AND schedule_id IS NOT NULL AND product_id IS NULL)
- OR (biz_type='product' AND course_id IS NULL AND schedule_id IS NULL AND product_id IS NOT NULL))
+ CONSTRAINT chk_order_item CHECK (
+   (biz_type='course' AND course_id IS NOT NULL AND product_id IS NULL
+      AND (schedule_id IS NOT NULL OR (seat_status='none' AND order_status IN ('pending_schedule','refunded','voided','closed'))))
+   OR (biz_type='product' AND course_id IS NULL AND schedule_id IS NULL AND product_id IS NOT NULL)
+ )
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 CREATE TABLE IF NOT EXISTS trade_inquiry (

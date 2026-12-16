@@ -3,6 +3,7 @@ package com.jiance.business.customer;
 import static com.jiance.common.core.domain.AjaxResult.success;
 import com.jiance.business.customer.MemberSessions.Session;
 import com.jiance.business.order.TradeData;
+import com.jiance.business.order.PaymentMode;
 import com.jiance.business.wechat.WeChatIdentity;
 import com.jiance.common.core.domain.AjaxResult;
 import com.jiance.common.exception.ServiceException;
@@ -11,8 +12,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.util.*;
 import java.awt.image.BufferedImage;
 import javax.imageio.ImageIO;
-import org.springframework.core.env.Environment;
-import org.springframework.core.env.Profiles;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -26,17 +25,19 @@ public class MemberController {
     private final WeChatIdentity wechat;
     private final TradeData db;
     private final boolean local;
+    private final PaymentMode payment;
     private final ImageStorage images;
 
-    public MemberController(MemberService service, MemberSessions sessions, WeChatIdentity wechat, TradeData db, Environment env,
-                            CustomerRecords records, ImageStorage images) {
+    public MemberController(MemberService service, MemberSessions sessions, WeChatIdentity wechat, TradeData db,
+                            CustomerRecords records, ImageStorage images, PaymentMode payment) {
+        this.payment=payment;
         this.images=images;
         this.service=service;
         this.records=records;
         this.sessions=sessions;
         this.wechat=wechat;
         this.db=db;
-        this.local=env.acceptsProfiles(Profiles.of("local")) && !wechat.configured();
+        this.local=payment.local() && !wechat.configured();
     }
 
     private boolean localLogin(HttpServletRequest req) {
@@ -46,7 +47,7 @@ public class MemberController {
 
     @GetMapping("/auth/options")
     public AjaxResult options(HttpServletRequest req) {
-        return success(Map.of("wechat",wechat.configured(),"local",localLogin(req)));
+        return success(Map.of("wechat",wechat.configured(),"local",localLogin(req),"mockPayment",payment.available()));
     }
 
     @PostMapping("/auth/wx-login")

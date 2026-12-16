@@ -39,7 +39,7 @@ public class BizCourseSchedule extends BaseEntity
     /** 已报名/已锁定人数 */
     private Integer enrolledCount;
 
-    /** 招生状态（open / nearly_full / full / closed） */
+    /** 招生状态（open / nearly_full / full / closed / archived） */
     private String enrollStatus;
 
     /** 乐观锁版本号 */
