@@ -91,7 +91,7 @@ public final class BusinessSheet implements AutoCloseable {
     }
 
     public static BigDecimal yuan(Object fen) {
-        return BigDecimal.valueOf(((Number)fen).longValue(),2);
+        return fen==null ? null : BigDecimal.valueOf(((Number)fen).longValue(),2);
     }
 
     public static String label(Object key) {
@@ -108,6 +108,7 @@ public final class BusinessSheet implements AutoCloseable {
             case "offline" -> "线下收款";
             case "wx_pay" -> "微信支付";
             case "paid" -> "已支付";
+            case "unrecorded" -> "金额未登记";
             case "refunding" -> "退款审核中";
             case "refunded" -> "已退款";
             case "voided" -> "已撤销";

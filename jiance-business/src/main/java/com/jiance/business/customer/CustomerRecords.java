@@ -23,9 +23,9 @@ public class CustomerRecords {
         m.company,m.customer_tags,m.profile_version,m.create_time,m.update_time,m.last_login_time,m.last_active_time
         """;
     private static final Map<String,String> ORDER_GROUPS = Map.of(
-        "pendingConfirm", "pay_status='paid' and order_status='pending_schedule'",
-        "processing", "pay_status='paid' and order_status in ('pending_confirm','scheduled','pending_delivery')",
-        "completed", "pay_status='paid' and order_status='completed'",
+        "pendingConfirm", "pay_status in ('paid','unrecorded') and order_status='pending_schedule'",
+        "processing", "pay_status in ('paid','unrecorded') and order_status in ('pending_confirm','scheduled','pending_delivery')",
+        "completed", "pay_status in ('paid','unrecorded') and order_status='completed'",
         "refunds", "pay_status in ('refunding','refunded')",
         "ended", "pay_status='voided'"
     );
@@ -34,7 +34,7 @@ public class CustomerRecords {
         count(*) order_count,
         coalesce(sum(case when pay_status in ('paid','refunding') and pay_method<>'mock' then paid_fen else 0 end),0) total_spent_fen,
         coalesce(sum(case when pay_status in ('paid','refunding') and pay_method='mock' then paid_fen else 0 end),0) mock_spent_fen,
-        count(case when biz_type='course' and pay_status in ('paid','refunding') and pay_method<>'mock' then 1 end) registration_count,
+        count(case when biz_type='course' and pay_status in ('paid','refunding','unrecorded') and pay_method<>'mock' then 1 end) registration_count,
         count(case when biz_type='course' and pay_status in ('paid','refunding') and pay_method='mock' then 1 end) mock_registration_count,
         count(case when %s then 1 end) pending_confirm,
         count(case when %s then 1 end) processing,
@@ -91,7 +91,7 @@ public class CustomerRecords {
                 t.order_no,t.item_name,coalesce(p.schedule_name,t.schedule_name) schedule_name,
                 coalesce(p.start_date,t.start_date) start_date,coalesce(p.location,t.location) location,
                 t.paid_fen,t.pay_method,t.pay_status,t.order_status,t.pay_time,t.create_time
-                ""","trade_order t left join biz_course_schedule p on p.id=t.schedule_id",filter,"t.pay_time desc,t.id desc",page,size);
+                ""","trade_order t left join biz_course_schedule p on p.id=t.schedule_id",filter,"coalesce(t.pay_time,t.create_time) desc,t.id desc",page,size);
             return result.put("counts",db.one("select " + ORDER_TOTALS +
                 " from trade_order where member_id=? and del_flag='0'", id));
         }
@@ -151,6 +151,7 @@ public class CustomerRecords {
             // 先分页，再汇总这一页的会员，避免查找客户时重复扫描全量交易记录。
             var ids = new LinkedHashMap<Long,Map<String,Object>>();
             rows.forEach(r -> ids.put(number(r,"id"),r));
+            TrafficService.attachStats(db,ids);
             String selected = " in (" + String.join(",", Collections.nCopies(ids.size(),"?")) + ")";
             var orders = db.list("select member_id," + ORDER_TOTALS + " from trade_order where del_flag='0' and "+scope.orders("")+" and member_id" +
                 selected + " group by member_id", ids.keySet().toArray());
@@ -194,6 +195,7 @@ public class CustomerRecords {
         var row = db.one("select " + FIELDS + identityFields() + ",m.appid from trade_member m where id=? and del_flag='0'",id);
         if (row == null) throw new ServiceException("用户不存在",404);
         decorate(row);
+        TrafficService.attachStats(db,Map.of(id,row));
         row.putAll(summary(id,TradeScope.current()));
         return row;
     }
@@ -249,7 +251,7 @@ public class CustomerRecords {
                 t.id,t.order_no,t.item_name,t.biz_type,coalesce(p.schedule_name,t.schedule_name) schedule_name,
                 t.paid_fen,t.pay_method,t.order_status,t.pay_status,t.pay_time,t.create_time
                 ""","trade_order t left join biz_course_schedule p on p.id=t.schedule_id",
-                f.where("t.del_flag='0'").where(scope.orders("t.")),"t.pay_time desc,t.id desc",page,size);
+                f.where("t.del_flag='0'").where(scope.orders("t.")),"coalesce(t.pay_time,t.create_time) desc,t.id desc",page,size);
             case "inquiries" -> db.page("id,kind,item_name,status,visit_date,reception_time,create_time",
                 "trade_inquiry",f.where(scope.inquiries("")),"id desc",page,size);
             case "events" -> {

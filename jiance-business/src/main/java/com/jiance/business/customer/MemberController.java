@@ -57,11 +57,11 @@ public class MemberController {
             String key=body.localKey();
             if (key==null || key.isBlank()) key=UUID.randomUUID().toString().replace("-","");
             if (!key.matches("[a-f0-9]{32}")) throw new ServiceException("请重新登录",400);
-            var data=new HashMap<>(service.login(new WeChatIdentity.Identity("local-demo",key,null)));
+            var data=new HashMap<>(service.login(new WeChatIdentity.Identity("local-demo",key,null),req.getRemoteAddr()));
             data.put("localKey",key);
             return success(data);
         }
-        return success(service.login(wechat.exchange(body.code())));
+        return success(service.login(wechat.exchange(body.code()),req.getRemoteAddr()));
     }
 
     @PostMapping("/auth/logout")

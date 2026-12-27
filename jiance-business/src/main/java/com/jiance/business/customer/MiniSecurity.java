@@ -27,7 +27,7 @@ public class MiniSecurity {
                     "/miniapp/auth/options","/miniapp/academy/videos","/miniapp/academy/videos/*").permitAll()
                 .requestMatchers(HttpMethod.GET, videoMedia).permitAll()
                 .requestMatchers(HttpMethod.HEAD, videoMedia).permitAll()
-                .requestMatchers(HttpMethod.POST,"/miniapp/auth/wx-login","/miniapp/inquiry").permitAll()
+                .requestMatchers(HttpMethod.POST,"/miniapp/auth/wx-login","/miniapp/inquiry","/miniapp/traffic").permitAll()
                 .anyRequest().access((authentication,context) -> {
                     HttpServletRequest request=context.getRequest();
                     var session=sessions.current(request);

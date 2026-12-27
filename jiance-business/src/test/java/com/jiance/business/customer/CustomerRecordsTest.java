@@ -57,7 +57,7 @@ class CustomerRecordsTest {
     }
 
     @Test
-    void receiptsUseOriginalPaymentTimeInBothHistories() {
+    void receiptsUseOriginalPaymentTimeAndFallBackToCreationInBothHistories() {
         var db=mock(TradeData.class);
         var records=new CustomerRecords(db,mock(MemberSessions.class));
         when(db.count(anyString(),eq(7L))).thenReturn(1L);
@@ -69,6 +69,6 @@ class CustomerRecordsTest {
             records.mine(7L,"orders","all",1,10);
         }
         verify(db,times(2)).page(contains("coalesce(p.schedule_name,t.schedule_name)"),contains("left join biz_course_schedule"),
-            any(),eq("t.pay_time desc,t.id desc"),eq(1),eq(10));
+            any(),eq("coalesce(t.pay_time,t.create_time) desc,t.id desc"),eq(1),eq(10));
     }
 }

@@ -88,7 +88,7 @@ public class CheckoutService {
         if (course) {
             var prior=db.one("""
                 select order_no from trade_order where member_id=? and course_id=? and del_flag='0'
-                and pay_status in ('paid','refunding') and order_status in ('pending_schedule','pending_confirm','scheduled')
+                and pay_status in ('paid','refunding','unrecorded') and order_status in ('pending_schedule','pending_confirm','scheduled')
                 order by id desc limit 1 for update
                 """,user.id(),req.itemId());
             if (prior!=null) return Map.of("orderNo",prior.get("orderNo"));

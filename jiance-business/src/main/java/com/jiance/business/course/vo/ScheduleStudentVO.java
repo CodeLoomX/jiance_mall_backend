@@ -20,9 +20,12 @@ public class ScheduleStudentVO
     public void setItemName(String itemName) { this.itemName = itemName; }
     private String orderNo;
     private String payMethod;
+    private String payStatus;
 
     public String getPayMethod() { return payMethod; }
     public void setPayMethod(String payMethod) { this.payMethod = payMethod; }
+    public String getPayStatus() { return payStatus; }
+    public void setPayStatus(String payStatus) { this.payStatus = payStatus; }
     private String studentName;
     private String studentPhone;
     private String orderStatus;

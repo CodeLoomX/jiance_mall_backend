@@ -23,7 +23,7 @@ public class MemberService {
     }
 
     @Transactional
-    public Map<String,Object> login(Identity user) {
+    public Map<String,Object> login(Identity user, String ip) {
         db.update("""
             insert into trade_member(appid,openid,unionid,last_login_time,last_active_time)
             values(?,?,?,now(),now()) on duplicate key update id=id
@@ -36,6 +36,7 @@ public class MemberService {
         db.update("update trade_member set unionid=coalesce(?,unionid),last_login_time=now(),last_active_time=now() where id=?",user.unionid(),id);
         var session=new Session(id,(int)number(member,"sessionVersion"));
         db.event("member",id,id,"本人","登录","");
+        TrafficService.recordLogin(db,id,ip);
         return Map.of("profile",profile(session,false),"token",sessions.issue(id,session.version()),"expiresIn",604800);
     }
 

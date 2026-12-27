@@ -17,7 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 public class DashboardController {
-    private static final String ACTIVE = "del_flag='0' and pay_status in ('paid','refunding') and pay_method<>'mock'";
+    private static final String ACTIVE = "del_flag='0' and pay_status in ('paid','refunding','unrecorded') and pay_method<>'mock'";
     private final TradeData db;
 
     public DashboardController(TradeData db) {
@@ -31,12 +31,12 @@ public class DashboardController {
         var scope=TradeScope.current();
         var today = LocalDate.now(ZoneId.of("Asia/Shanghai"));
         var totals = db.one("""
-            select coalesce(sum(paid_fen),0) income_fen,
+            select coalesce(sum(if(pay_status='unrecorded',0,paid_fen)),0) income_fen,
                 coalesce(sum(if(pay_time>=?,paid_fen,0)),0) today_income_fen,
                 count(case when biz_type='course' then 1 end) registrations,
-                count(case when biz_type='course' and pay_time>=? then 1 end) today_registrations,
+                count(case when biz_type='course' and coalesce(pay_time,create_time)>=? then 1 end) today_registrations,
                 count(case when biz_type='product' then 1 end) products,
-                count(case when biz_type='product' and pay_time>=? then 1 end) today_products
+                count(case when biz_type='product' and coalesce(pay_time,create_time)>=? then 1 end) today_products
             from trade_order where
             """ + ACTIVE+" and "+scope.orders(""), today, today, today);
         totals.putAll(db.one("""
@@ -63,9 +63,9 @@ public class DashboardController {
             select date(create_time) day_key, count(*) n, 'inquiries' metric
             from trade_inquiry where %s and kind in ('course','product') and create_time>=? group by date(create_time)
             union all
-            select date(pay_time) day_key, count(*) n, if(biz_type='product','products','registrations') metric
-            from trade_order where pay_time>=? and
-            """.formatted(scope.inquiries("")) + ACTIVE + " and "+scope.orders("")+" group by date(pay_time),biz_type", start, start);
+            select date(coalesce(pay_time,create_time)) day_key, count(*) n, if(biz_type='product','products','registrations') metric
+            from trade_order where coalesce(pay_time,create_time)>=? and
+            """.formatted(scope.inquiries("")) + ACTIVE + " and "+scope.orders("")+" group by date(coalesce(pay_time,create_time)),biz_type", start, start);
         List<Map<String,Object>> days = new ArrayList<>();
         for (int i=0; i<7; i++) {
             String date = start.plusDays(i).toString();

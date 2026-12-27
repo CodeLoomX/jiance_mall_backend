@@ -43,9 +43,9 @@ public class ClassAssignmentService {
         for (long id : ids.stream().sorted().toList()) {
             var order = db.one("""
                 select id,member_id,course_id,schedule_id,assigned_at,student_phone,student_name,pay_method,order_status,seat_status
-                from trade_order where id=? and biz_type='course' and pay_status='paid' and del_flag='0' for update
+                from trade_order where id=? and biz_type='course' and pay_status in ('paid','unrecorded') and del_flag='0' for update
                 """, id);
-            if (order == null) throw new ServiceException("请选择已付款且未申请退款的课程订单", 409);
+            if (order == null) throw new ServiceException("请选择有效且未申请退款的课程订单", 409);
             if (remove) unassign(plan, order);
             else assign(plan, order);
             if ("mock".equals(order.get("payMethod"))) mock++;

@@ -35,6 +35,12 @@ public class TradeData {
                 value = rs.getString(i);
             result.put(key, value);
         }
+        // 订单表用 0 占位以兼容既有非空列。返回订单明细时，未登记金额及其撤销记录仍表示为空。
+        if ("offline".equals(result.get("payMethod")) && Integer.valueOf(0).equals(result.get("paidFen"))
+                && ("unrecorded".equals(result.get("payStatus")) || "voided".equals(result.get("payStatus")))) {
+            result.replace("amountFen", null);
+            result.put("paidFen", null);
+        }
         return result;
     }
 

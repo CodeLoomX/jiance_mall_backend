@@ -12,10 +12,12 @@ public final class PaymentMode {
     private final boolean local;
     private final boolean mock;
 
-    public PaymentMode(Environment environment, @Value("${jiance.payment.mock-enabled:true}") boolean enabled) {
-        var profiles=Arrays.asList(environment.getActiveProfiles());
-        local=profiles.contains("local") && Set.of("local","druid").containsAll(profiles);
-        mock=local && enabled;
+    public PaymentMode(Environment environment, @Value("${jiance.payment.mock-enabled:#{null}}") Boolean enabled) {
+        var profiles = Set.copyOf(Arrays.asList(environment.getActiveProfiles()));
+        local = profiles.equals(Set.of("local")) || profiles.equals(Set.of("druid", "local"));
+        // 本机联调沿用默认开启的约定。独立体验服须显式开启，且不允许本机登录。
+        boolean trial = profiles.equals(Set.of("druid", "trial"));
+        mock = local ? !Boolean.FALSE.equals(enabled) : trial && Boolean.TRUE.equals(enabled);
     }
 
     public boolean local() {

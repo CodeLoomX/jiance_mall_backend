@@ -19,6 +19,11 @@ public class OrderService {
         this.db=db;
     }
 
+    static boolean fulfillable(Map<String,Object> order) {
+        return "paid".equals(order.get("payStatus"))
+            || ("offline".equals(order.get("payMethod")) && "unrecorded".equals(order.get("payStatus")));
+    }
+
     public Map<String,Object> lookup(long member,String key) {
         var order=db.one("select order_no from trade_order where member_id=? and request_key=?",member,required(key,64,"请求编号"));
         return order==null?Map.of():order;
@@ -32,12 +37,12 @@ public class OrderService {
                 t.teaching_mode,t.amount_fen,t.paid_fen,t.pay_method,t.pay_status,t.order_status,t.create_time,t.pay_time,
                 t.refund_time,t.delivery_note
             from trade_order t left join biz_course_schedule p on p.id=t.schedule_id
-            where t.member_id=? and t.del_flag='0' order by t.pay_time desc,t.id desc
+            where t.member_id=? and t.del_flag='0' order by coalesce(t.pay_time,t.create_time) desc,t.id desc
             """,member);
     }
 
     public List<Map<String,Object>> purchases(long member,long courseId) {
-        return db.list("select order_no,schedule_id,order_status,pay_status from trade_order where member_id=? and del_flag='0' and course_id=? and pay_status in ('paid','refunding') and order_status in ('pending_schedule','pending_confirm','scheduled') order by id desc",member,courseId);
+        return db.list("select order_no,schedule_id,order_status,pay_status from trade_order where member_id=? and del_flag='0' and course_id=? and pay_status in ('paid','refunding','unrecorded') and order_status in ('pending_schedule','pending_confirm','scheduled') order by id desc",member,courseId);
     }
 
     public Map<String,Object> mine(long member,String no) {
@@ -106,7 +111,7 @@ public class OrderService {
                 label="驳回退款";
             }
         } else {
-            if (!"paid".equals(row.get("payStatus"))) throw new ServiceException("订单支付状态已变化");
+            if (!fulfillable(row)) throw new ServiceException("订单支付状态已变化");
             String target;
             if ("schedule".equals(action) && course && row.get("scheduleId")!=null && "pending_confirm".equals(state)) {
                 target="scheduled";

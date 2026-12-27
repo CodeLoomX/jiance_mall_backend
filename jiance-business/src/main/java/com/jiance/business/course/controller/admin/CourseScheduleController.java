@@ -80,13 +80,13 @@ public class CourseScheduleController extends BaseController
     public void export(@PathVariable Long id,HttpServletResponse response) throws IOException {
         var roster = scheduleService.getRoster(id);
         var plan = roster.plan();
-        try (var sheet=new BusinessSheet("学员名单","课程","班期","开班时间","学员","联系电话","订单号","渠道","状态","备注","客户 ID","收款时间")) {
+        try (var sheet=new BusinessSheet("学员名单","课程","班期","开班时间","学员","联系电话","订单号","渠道","状态","备注","客户 ID","收款时间","支付状态")) {
             for (var student:roster.students()) {
                 sheet.append(student.getItemName(),plan.getScheduleName(),plan.getStartDate()+
                     (plan.getStartTime()==null ? "" : " "+plan.getStartTime()),student.getStudentName(),
                     student.getStudentPhone(),student.getOrderNo(),BusinessSheet.label(student.getPayMethod()),
                     BusinessSheet.label(student.getOrderStatus()),student.getBuyerRemark(),
-                    Objects.toString(student.getMemberId(),"访客"),student.getPayTime());
+                    Objects.toString(student.getMemberId(),"访客"),student.getPayTime(),BusinessSheet.label(student.getPayStatus()));
             }
             sheet.write(response);
         }

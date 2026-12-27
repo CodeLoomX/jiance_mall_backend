@@ -10,6 +10,7 @@ import com.jiance.business.customer.Contact;
 import com.jiance.business.product.ProductService;
 import com.jiance.common.exception.ServiceException;
 import com.jiance.common.utils.SecurityUtils;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -25,6 +26,8 @@ public class OfflineOrders {
         Integer scheduleVersion, Long memberId, Integer profileVersion, String name, String phone,
         @JsonDeserialize(using=StrictInteger.class) Integer amountFen, String receivedAt, String remark,
         Long inquiryId, boolean counted, boolean historical, boolean completed) {}
+    public record Receipt(@JsonDeserialize(using=StrictInteger.class) Integer amountFen, String receivedAt) {}
+    private static final Set<String> OPEN = Set.of("pending_schedule", "pending_confirm", "pending_delivery", "scheduled");
     private record Sale(String name, int version, String scheduleName, Object date, Object time, String location,
                         String teachingMode, JSONObject snapshot) {}
     private static final String LEGACY = """
@@ -92,6 +95,14 @@ public class OfflineOrders {
         }
     }
 
+    private static LocalDateTime paymentTime(Receipt receipt, boolean historical, LocalDateTime now) {
+        if (receipt.amountFen()==null || receipt.amountFen()<=0)
+            throw new ServiceException("实收金额必须大于零",400);
+        if (historical && (receipt.receivedAt()==null || receipt.receivedAt().isBlank()))
+            throw new ServiceException("历史订单请填写原收款时间",400);
+        return received(receipt.receivedAt(),now);
+    }
+
     private Sale load(Entry body, Contact contact) {
         if ("product".equals(body.type())) {
             if (body.counted() || body.scheduleId()!=null) throw new ServiceException("商品无需选择班期",400);
@@ -152,10 +163,10 @@ public class OfflineOrders {
     }
 
     private Map<String,Object> original(String no, Entry request, boolean lock) {
-        var row=db.one("select id,order_no,member_id,biz_type,course_id,product_id,schedule_id,paid_fen,pay_status,source_inquiry_id,student_phone,student_name from trade_order where order_no=?"+
+        var row=db.one("select id,order_no,member_id,biz_type,course_id,product_id,schedule_id,paid_fen,pay_method,pay_status,source_inquiry_id,student_phone,student_name from trade_order where order_no=?"+
             (lock?" for update":""),no);
         if (row==null) return null;
-        if (!"paid".equals(row.get("payStatus"))) throw new ServiceException("该订单已结束，请刷新列表",409);
+        if (!OrderService.fulfillable(row)) throw new ServiceException("该订单已结束，请刷新列表",409);
         if (request.memberId()==null && request.inquiryId()==null) {
             Contact contact=new Contact(request.name(),request.phone());
             if (!contact.name().equals(row.get("studentName")) || !contact.phone().equals(row.get("studentPhone")))
@@ -164,7 +175,8 @@ public class OfflineOrders {
         if (!Objects.equals(row.get("sourceInquiryId"),request.inquiryId()) ||
             !Objects.equals(row.get("memberId"),request.memberId()) || !request.type().equals(row.get("bizType")) ||
             !Objects.equals(request.itemId(),row.get(request.type().equals("course")?"courseId":"productId")) ||
-            (request.scheduleId()!=null && !Objects.equals(row.get("scheduleId"),request.scheduleId())) || !Objects.equals(row.get("paidFen"),request.amountFen()))
+            (request.scheduleId()!=null && !Objects.equals(row.get("scheduleId"),request.scheduleId())) ||
+            !Objects.equals("unrecorded".equals(row.get("payStatus")) ? null : row.get("paidFen"), request.amountFen()))
             throw new ServiceException("本次补录已保存，请刷新订单列表",409);
         return Map.of("id",row.get("id"),"orderNo",no);
     }
@@ -173,14 +185,14 @@ public class OfflineOrders {
     public Map<String,Object> create(Entry body, String actor) {
         String key=required(body.requestKey(),64,"请求编号");
         if (body.itemId()==null || body.type()==null) throw new ServiceException("请选择成交项目",400);
-        if (body.amountFen()==null || body.amountFen()<=0) throw new ServiceException("请填写实收金额",400);
-        if (body.historical() && (body.receivedAt()==null || body.receivedAt().isBlank()))
-            throw new ServiceException("历史订单请填写原收款时间",400);
+        var now=LocalDateTime.now(ZoneId.of("Asia/Shanghai")).withNano(0);
+        boolean unrecorded=body.amountFen()==null;
+        int amount=unrecorded ? 0 : body.amountFen();
+        var time=unrecorded ? null : paymentTime(new Receipt(amount,body.receivedAt()),body.historical(),now);
         if (!body.historical() && body.completed()) throw new ServiceException("只有历史补录可直接登记已完成",400);
         String no="L"+UUID.nameUUIDFromBytes((actor+":"+key).getBytes(StandardCharsets.UTF_8)).toString().replace("-","");
         var existing=original(no,body,false);
         if (existing!=null) return existing;
-        var time=received(body.receivedAt(),LocalDateTime.now(ZoneId.of("Asia/Shanghai")).withNano(0));
         String name=body.name(), phone=body.phone();
         int profileVersion=0;
         if (body.memberId()!=null) {
@@ -222,22 +234,53 @@ public class OfflineOrders {
                 insert into trade_order(order_no,member_id,request_key,source_inquiry_id,biz_type,course_id,schedule_id,product_id,
                 item_name,schedule_name,start_date,start_time,location,teaching_mode,snapshot,sale_version,student_name,student_phone,
                 contact_version,confirmed_at,buyer_remark,amount_fen,paid_fen,pay_method,pay_status,order_status,seat_status,expire_time,pay_time,historical)
-                values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,now(),?,?,?,'offline','paid',?,?,?,?,?)
+                values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,now(),?,?,?,'offline',?,?,?,?,?,?)
                 """,no,body.memberId(),no,body.inquiryId(),body.type(),course?body.itemId():null,body.scheduleId(),course?null:body.itemId(),
                 sale.name(),sale.scheduleName(),sale.date(),sale.time(),sale.location(),sale.teachingMode(),sale.snapshot().toJSONString(),
-                sale.version(),contact.name(),contact.phone(),profileVersion,clean(body.remark(),300),body.amountFen(),body.amountFen(),
-                status,
-                body.scheduleId()==null?"none":"confirmed",time,time,body.historical());
+                sale.version(),contact.name(),contact.phone(),profileVersion,clean(body.remark(),300),amount,amount,
+                unrecorded?"unrecorded":"paid",status,
+                body.scheduleId()==null?"none":"confirmed",unrecorded?now:time,time,body.historical());
         } catch (org.springframework.dao.DuplicateKeyException ex) {
             throw new ServiceException("该记录已补录，请刷新订单列表",409);
         }
         long id=db.count("select id from trade_order where order_no=?",no);
-        db.event("order",id,body.memberId(),actor,body.historical()?"历史补录":"线下补录",body.counted()?"使用已统计名额":sale.name());
+        String detail=body.counted()?"使用已统计名额":sale.name();
+        db.event("order",id,body.memberId(),actor,body.historical()?"历史补录":"线下补录",
+            unrecorded ? detail+" · 金额未登记" : detail);
         if (body.inquiryId()!=null) {
             db.update("update trade_inquiry set status='closed' where id=?",body.inquiryId());
             db.event("inquiry",body.inquiryId(),body.memberId(),actor,"线下成交",no);
         }
         return Map.of("id",id,"orderNo",no);
+    }
+
+    private static boolean checkScope(Map<String,Object> order) {
+        if (order==null) throw new ServiceException("订单不存在",404);
+        TradeScope.current().require(order.get("bizType"));
+        boolean history=Boolean.TRUE.equals(order.get("historical")) || "1".equals(String.valueOf(order.get("historical")));
+        if (history && !SecurityUtils.hasPermi("business:order:history")) throw new ServiceException("没有历史补录权限",403);
+        return history;
+    }
+
+    @Transactional
+    public void recordAmount(long id, Receipt receipt, String actor) {
+        var order=db.one("""
+            select member_id,biz_type,historical,pay_method,pay_status,order_status
+            from trade_order where id=? and del_flag='0' for update
+            """,id);
+        boolean history=checkScope(order);
+        if (!"offline".equals(order.get("payMethod")) || !"unrecorded".equals(order.get("payStatus"))
+            || !(OPEN.contains(order.get("orderStatus")) || "completed".equals(order.get("orderStatus"))))
+            throw new ServiceException("只能补录金额未登记的有效线下订单",409);
+        var time=paymentTime(receipt,history,LocalDateTime.now(ZoneId.of("Asia/Shanghai")).withNano(0));
+        // 只登记收款，不重复占用名额，也不改变跟进、排班或履约状态。
+        int changed=db.update("""
+            update trade_order set amount_fen=?,paid_fen=?,pay_status='paid',pay_time=?
+            where id=? and pay_method='offline' and pay_status='unrecorded' and del_flag='0'
+            """,receipt.amountFen(),receipt.amountFen(),time,id);
+        if (changed!=1) throw new ServiceException("收款记录已变化，请刷新订单",409);
+        db.event("order",id,(Long)order.get("memberId"),actor,"补录实收金额",
+            BigDecimal.valueOf(receipt.amountFen(),2).toPlainString()+" 元 · 收款时间 "+time.toString().replace('T',' '));
     }
 
     @Transactional
@@ -248,15 +291,15 @@ public class OfflineOrders {
         Long source=(Long)info.get("sourceInquiryId");
         if (source!=null) db.one("select id from trade_inquiry where id=? for update",source);
         if (info.get("scheduleId")!=null) db.one("select id from biz_course_schedule where id=? for update",info.get("scheduleId"));
-        var order=db.one("select * from trade_order where id=? for update",id);
-        TradeScope.current().require(order.get("bizType"));
+        var order=db.one("select * from trade_order where id=? and del_flag='0' for update",id);
+        boolean history=checkScope(order);
         if (!Objects.equals(info.get("scheduleId"),order.get("scheduleId")))
             throw new ServiceException("排班已变化，请刷新订单",409);
-        boolean history=Boolean.TRUE.equals(order.get("historical")) || "1".equals(String.valueOf(order.get("historical")));
-        if (history && !SecurityUtils.hasPermi("business:order:history")) throw new ServiceException("没有历史补录权限",403);
         boolean correction=history && !refunded && "completed".equals(order.get("orderStatus"));
-        if (!"offline".equals(order.get("payMethod")) || !"paid".equals(order.get("payStatus")) ||
-            (!correction && !Set.of("pending_schedule","pending_confirm","pending_delivery","scheduled").contains(order.get("orderStatus"))))
+        if (refunded && "unrecorded".equals(order.get("payStatus")))
+            throw new ServiceException("请先补录实收金额，再登记退款",409);
+        if (!"offline".equals(order.get("payMethod")) || !OrderService.fulfillable(order) ||
+            (!correction && !OPEN.contains(order.get("orderStatus"))))
             throw new ServiceException("只能处理未完成的线下订单",409);
         if (order.get("scheduleId")!=null) {
             // 原有席位误录时退回待补名单，学员实际退班时才减少已占数。

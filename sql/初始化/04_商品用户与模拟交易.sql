@@ -49,7 +49,15 @@ CREATE TABLE IF NOT EXISTS trade_order (
  UNIQUE KEY uk_member_request(member_id,request_key),
  KEY idx_order_schedule(schedule_id,pay_status), KEY idx_order_product(product_id), KEY idx_order_expire(pay_status,expire_time),
  KEY idx_order_phone(student_phone),
- CHECK (amount_fen>0 AND student_phone<>'' AND student_name<>''),
+ CONSTRAINT chk_order_receipt CHECK (
+   student_phone<>'' AND student_name<>'' AND (
+     (amount_fen>0 AND pay_status<>'unrecorded')
+     OR (pay_method='offline' AND amount_fen=0 AND paid_fen=0 AND pay_time IS NULL AND (
+       (pay_status='unrecorded' AND order_status IN ('pending_schedule','pending_confirm','pending_delivery','scheduled','completed'))
+       OR (pay_status='voided' AND order_status='voided')
+     ))
+   )
+ ),
  CONSTRAINT chk_order_item CHECK (
    (biz_type='course' AND course_id IS NOT NULL AND product_id IS NULL
       AND (schedule_id IS NOT NULL OR (seat_status='none' AND order_status IN ('pending_schedule','refunded','voided','closed'))))

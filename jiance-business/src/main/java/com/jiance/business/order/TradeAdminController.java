@@ -96,10 +96,18 @@ public class TradeAdminController {
 
     @PostMapping("/order/manual")
     @PreAuthorize("@ss.hasPermi('business:order:manual')")
-    @Log(title="线下收款登记",businessType=BusinessType.INSERT,isSaveRequestData=false,isSaveResponseData=false)
+    @Log(title="线下订单登记",businessType=BusinessType.INSERT,isSaveRequestData=false,isSaveResponseData=false)
     public AjaxResult manual(@RequestBody OfflineOrders.Entry body) {
         requireManual(body.type(),body.historical());
         return success(offline.create(body,SecurityUtils.getUsername()));
+    }
+
+    @PostMapping("/order/manual/{id}/amount")
+    @PreAuthorize("@ss.hasPermi('business:order:manual')")
+    @Log(title="补录实收金额",businessType=BusinessType.UPDATE,isSaveRequestData=false,isSaveResponseData=false)
+    public AjaxResult amount(@PathVariable long id,@RequestBody OfflineOrders.Receipt receipt) {
+        offline.recordAmount(id,receipt,SecurityUtils.getUsername());
+        return success();
     }
 
     private void requireManual(String type, boolean historical) {
@@ -189,7 +197,7 @@ public class TradeAdminController {
             if ("1".equals(q.get("todo"))) f.where(TradeTasks.ORDER_TODO);
             if ("1".equals(q.get("contact"))) f.where(TradeTasks.ORDER_CONTACT);
             if ("1".equals(q.get("unassigned")) || "pending_schedule".equals(q.get("status")))
-                f.where("t.biz_type='course' and t.pay_status='paid' and t.order_status='pending_schedule' and t.schedule_id is null");
+                f.where("t.biz_type='course' and t.pay_status in ('paid','unrecorded') and t.order_status='pending_schedule' and t.schedule_id is null");
             f.search(q.get("keyword"),"t.student_name","t.student_phone","t.order_no","t.item_name","t.schedule_name","p.schedule_name","t.member_id")
                 .equal("t.order_status",q.get("status")).equal("t.pay_status",q.get("pay"))
                 .equal("t.biz_type",q.get("type")).equal("t.schedule_id",q.get("scheduleId"));
@@ -198,7 +206,7 @@ public class TradeAdminController {
             f.search(q.get("keyword"),"t.name","t.phone","t.item_name","t.member_id").equal("t.status",q.get("status"))
                 .equal("t.kind",q.get("type"));
         }
-        String date=order?"t.pay_time":"t.create_time";
+        String date=order?"coalesce(t.pay_time,t.create_time)":"t.create_time";
         if (!q.getOrDefault("from","").isBlank()) f.where(date+">=?",q.get("from"));
         if (!q.getOrDefault("to","").isBlank()) f.where(date+"<date_add(?,interval 1 day)",q.get("to"));
         if ("1".equals(q.get("due"))) f.where(order?TradeTasks.ORDER_DUE:TradeTasks.INQUIRY_DUE);
@@ -225,7 +233,7 @@ public class TradeAdminController {
                     boolean received=!"mock".equals(r.get("payMethod")) && Set.of("paid","refunding").contains(r.get("payStatus"));
                     sheet.append(r.get("orderNo"),label(r.get("bizType")),r.get("itemName"),r.get("scheduleName"),
                         r.get("name"),mask(r.get("phone")),label(r.get("payMethod")),yuan(r.get("amountFen")),
-                        yuan(received?r.get("paidFen"):0),label(r.get("payStatus")),label(r.get("orderStatus")),
+                        r.get("paidFen")==null?null:yuan(received?r.get("paidFen"):0),label(r.get("payStatus")),label(r.get("orderStatus")),
                         r.get("actor"),r.get("createTime"),r.get("payTime"),r.get("refundTime"),r.get("closeTime"),Objects.toString(r.get("memberId"),""),
                         Boolean.TRUE.equals(r.get("historical")) || "1".equals(String.valueOf(r.get("historical")))?"是":"否");
                 });
@@ -304,7 +312,7 @@ public class TradeAdminController {
     @Transactional
     public AjaxResult follow(@PathVariable String kind,@PathVariable long id,@RequestBody Action body) {
         var row=find(kind,id,true);
-        if (kind.equals("order") && (!"paid".equals(row.get("payStatus")) || "completed".equals(row.get("orderStatus"))))
+        if (kind.equals("order") && (!OrderService.fulfillable(row) || "completed".equals(row.get("orderStatus"))))
             throw new ServiceException("订单当前状态不支持跟进",409);
         String note=required(body.note(),500,"联系结果");
         String next=clean(body.nextTime(),19);

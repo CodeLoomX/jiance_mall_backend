@@ -113,7 +113,8 @@ public class CustomerLedger {
         var scope=TradeScope.current();
         String from="""
             (select o.id,o.order_no,o.item_name,o.biz_type,null kind,o.student_name name,o.student_phone phone,
-              o.schedule_name,o.paid_fen,o.pay_status,o.order_status,null status,o.source_inquiry_id,o.pay_time create_time
+              o.schedule_name,if(o.amount_fen=0,null,o.paid_fen) paid_fen,o.pay_status,o.order_status,null status,
+              o.source_inquiry_id,coalesce(o.pay_time,o.create_time) create_time
             from trade_order o where o.member_id is null and o.del_flag='0' and o.pay_method='offline' and %s
             union all
             select i.id,null,i.item_name,null,i.kind,i.name,i.phone,null,null,null,null,i.status,null,i.create_time
