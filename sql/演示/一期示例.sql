@@ -5,7 +5,7 @@ SET NAMES utf8mb4;
 INSERT IGNORE INTO cms_banner (id, title, subtitle, badge_text, image_url, theme_style, jump_type, jump_target, sort_order, status, del_flag, create_by, create_time)
 VALUES
 (1, '建策科技 · 企业简介', '专注 ICT 认证培训与企业云产品服务', '新三板挂牌 · 830868', '/profile/banner/company.jpg', 'blue', 'company_intro', '', 1, '1', '0', 'admin', SYSDATE()),
-(2, '南京工匠学院介绍', '职工数字技能实训 · 精品视频课程', '南京工匠学院建设点 · 省总工会重点支持', '/profile/banner/academy.jpg', 'red', 'craftsman_intro', '', 2, '1', '0', 'admin', SYSDATE()),
+(2, '南京工匠学院介绍', '学院风采 · 宣传视频', '南京工匠学院建设点 · 省总工会重点支持', '/profile/banner/academy.jpg', 'red', 'craftsman_intro', '', 2, '1', '0', 'admin', SYSDATE()),
 (3, 'H3C / 红帽认证线下实训班', '认证培训 · 线下实训', '官方授权 · 线下真机', '/profile/banner/course.jpg', 'indigo', 'course_tab', '', 3, '1', '0', 'admin', SYSDATE()),
 (4, '移动云电脑 · Token算力直供', '企业采购专享 · 一键在线询价', '政企直供 · 在线询价', '/profile/banner/product.jpg', 'teal', 'product_tab', '', 4, '1', '0', 'admin', SYSDATE());
 
@@ -35,6 +35,7 @@ VALUES
         'images', JSON_ARRAY(),
         'contactId', CAST(@demo_contact AS UNSIGNED),
         'address', '南京市玄武区珠江路185号佳汇大厦4楼403室',
+        'mapPoint', '118.787944,32.050165',
         'logoUrl', '',
         'summary', CONCAT('南京建策科技股份有限公司成立于 2004 年，总部位于南京。公司为企业提供信息与通信技术（ICT）服务，业务涵盖工程师培训、人才派遣、系统集成和技术服务。', CHAR(10 USING utf8mb4), '', CHAR(10 USING utf8mb4), '建策于 2008 年取得 H3C 授权培训中心资质，2013 年成为红帽授权合作伙伴。除认证培训外，公司还提供 Pearson VUE 等考试服务。', CHAR(10 USING utf8mb4), '', CHAR(10 USING utf8mb4), '2014 年 7 月 16 日，建策在全国中小企业股份转让系统挂牌，证券代码 830868。2020 年入选江苏省产教融合型试点企业，2023 年入选江苏省职业教育教师企业实践基地。'),
         'website', 'http://www.jiancenj.com',
@@ -59,9 +60,7 @@ VALUES
             'Linux 系统',
             '云与 AI 赋能',
             '安全与实操'),
-        'supportLevel', '2026 年江苏省总工会重点支持建设工匠学院',
-        'storageQuotaGb', 20,
-        'plannedCourseCount', 20
+        'supportLevel', '2026 年江苏省总工会重点支持建设工匠学院'
     ),
     '0', 'admin', SYSDATE());
 
@@ -71,9 +70,9 @@ VALUES
  'H3CNE 和红帽 RHCE 课程均提供真机实训。报名后，教务会联系您确认上课时间。',
  '12 月 H3CNE 和红帽 RHCE 线下真机实训课程开放报名。课程由原厂认证讲师面授，在建策科技软件大道实训中心开展真机练习。您可以在报名时备注方便上课的时间。付款后，教务会根据报名人数和学员时间安排班级。排班后，可在小程序「我的订单」查看上课时间和地点。',
  1, SYSDATE(), '2026-12-31 23:59:59', '1', '0', 'admin', SYSDATE()),
-(2, '南京工匠学院首批 6 门职工数字化赋能示范精品课正式上线', 'academy_news',
- '覆盖园区网故障排错、Linux 自动化运维、AI 办公提效与等保安全加固，支持小程序高清点播与外链学习。',
- '南京工匠学院首批 6 门面向全市工会职工的数字化赋能示范精品课程已正式上线，内容覆盖企业园区网故障排查与核心路由实战、Linux 生产环境日常巡检与自动化运维、AI 办公提效及内网安全加固等紧缺方向，欢迎前往「工匠学院」板块免费学习。',
+(2, '南京工匠学院介绍与宣传展示', 'academy_news',
+ '在「工匠学院」了解学院概况与培训方向。',
+ '打开小程序「工匠学院」即可查看学院介绍、优势与培训方向。已发布的宣传视频会在「宣传视频」栏目展示。',
  0, SYSDATE(), '2027-03-31 23:59:59', '1', '0', 'admin', SYSDATE()),
 (3, '政企客户批量采购移动云电脑与 AI Token 资源包享年度折扣', 'platform',
  '支持对公结算、正规专票及 1 对 1 技术顾问方案核价，点击产品商城即可在线提交询价单。',

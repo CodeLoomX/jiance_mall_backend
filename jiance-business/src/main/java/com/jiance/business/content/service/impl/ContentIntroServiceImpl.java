@@ -45,6 +45,8 @@ public class ContentIntroServiceImpl implements ContentIntroService
         if (ContentConstants.INTRO_KEY_COMPANY.equals(normalizedKey)) {
             IntroFields.readLegacy(result.getContent());
             contacts.fillCompany(result.getContent());
+        } else {
+            IntroFields.removeAcademyStats(result.getContent());
         }
         return result;
     }

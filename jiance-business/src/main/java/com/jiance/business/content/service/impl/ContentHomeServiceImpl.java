@@ -2,6 +2,7 @@ package com.jiance.business.content.service.impl;
 
 import java.util.List;
 import org.springframework.stereotype.Service;
+import com.jiance.business.academy.AcademyVideoService;
 import com.jiance.business.content.constant.ContentConstants;
 import com.jiance.business.content.converter.ContentConverter;
 import com.jiance.business.content.mapper.ContentHomeMapper;
@@ -22,19 +23,21 @@ public class ContentHomeServiceImpl implements ContentHomeService
     private final ContentNoticeService noticeService;
     private final ContentHomeMapper homeMapper;
     private final ContentCacheService cacheService;
+    private final AcademyVideoService academyVideos;
 
     private final PaymentMode payment;
 
     public ContentHomeServiceImpl(ContentBannerService bannerService,
                                   ContentNoticeService noticeService,
                                   ContentHomeMapper homeMapper,
-                                  ContentCacheService cacheService, PaymentMode payment)
+                                  ContentCacheService cacheService, PaymentMode payment, AcademyVideoService academyVideos)
     {
         this.payment=payment;
         this.bannerService = bannerService;
         this.noticeService = noticeService;
         this.homeMapper = homeMapper;
         this.cacheService = cacheService;
+        this.academyVideos = academyVideos;
     }
 
     @Override
@@ -74,6 +77,7 @@ public class ContentHomeServiceImpl implements ContentHomeService
         HomeSearchVO result = new HomeSearchVO();
         result.setKeyword(normalized);
         result.setProducts(homeMapper.searchProducts(normalized, limit));
+        result.setVideos(academyVideos.publishedVideos(normalized, limit));
 
         List<HomeCourseCardVO> courses = homeMapper.searchCourses(normalized, limit);
         result.setCourses(ContentConverter.enrichCoursePriceYuan(courses));

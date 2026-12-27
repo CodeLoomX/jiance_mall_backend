@@ -1,2 +1,2 @@
-/** 工匠学院介绍、视频课程、章节与学习记录。 */
+/** 工匠学院宣传视频的上传、处理、发布与播放。 */
 package com.jiance.business.academy;

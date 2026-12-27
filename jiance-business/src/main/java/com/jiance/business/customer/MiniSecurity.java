@@ -17,13 +17,16 @@ public class MiniSecurity {
     @Bean
     @Order(1)
     SecurityFilterChain memberFilterChain(HttpSecurity http, MemberSessions sessions, CorsFilter cors) throws Exception {
+        String[] videoMedia = {"/miniapp/academy/media/*/*/*", "/miniapp/academy/preview/*/video.mp4"};
         return http.securityMatcher("/miniapp/**")
             .csrf(c -> c.disable())
             .addFilterBefore(cors,UsernamePasswordAuthenticationFilter.class)
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(HttpMethod.GET,"/miniapp/content/**","/miniapp/course/**","/miniapp/product/**",
-                    "/miniapp/auth/options").permitAll()
+                    "/miniapp/auth/options","/miniapp/academy/videos","/miniapp/academy/videos/*").permitAll()
+                .requestMatchers(HttpMethod.GET, videoMedia).permitAll()
+                .requestMatchers(HttpMethod.HEAD, videoMedia).permitAll()
                 .requestMatchers(HttpMethod.POST,"/miniapp/auth/wx-login","/miniapp/inquiry").permitAll()
                 .anyRequest().access((authentication,context) -> {
                     HttpServletRequest request=context.getRequest();

@@ -8,6 +8,8 @@ import org.springframework.web.bind.annotation.RestController;
 import com.jiance.business.content.service.ContentHomeService;
 import com.jiance.business.content.service.ContentIntroService;
 import com.jiance.business.content.service.ContentNoticeService;
+import com.jiance.business.content.service.CustomerServiceSettings;
+import com.jiance.business.content.service.TabBarService;
 import com.jiance.common.annotation.Anonymous;
 import com.jiance.common.core.controller.BaseController;
 import com.jiance.common.core.domain.AjaxResult;
@@ -23,14 +25,32 @@ public class MiniContentController extends BaseController
     private final ContentHomeService homeService;
     private final ContentIntroService introService;
     private final ContentNoticeService noticeService;
+    private final TabBarService tabBar;
+    private final CustomerServiceSettings customerService;
 
     public MiniContentController(ContentHomeService homeService,
                                  ContentIntroService introService,
-                                 ContentNoticeService noticeService)
+                                 ContentNoticeService noticeService,
+                                 TabBarService tabBar,
+                                 CustomerServiceSettings customerService)
     {
         this.homeService = homeService;
         this.introService = introService;
         this.noticeService = noticeService;
+        this.tabBar = tabBar;
+        this.customerService = customerService;
+    }
+
+    @GetMapping("/tabbar")
+    public AjaxResult tabBar()
+    {
+        return success(tabBar.get());
+    }
+
+    @GetMapping("/customer-service")
+    public AjaxResult customerService()
+    {
+        return success(customerService.get());
     }
 
     /** 首页聚合初始化（轮播、有效公告、热门课程、首页推荐商品，Redis 缓存 60s） */

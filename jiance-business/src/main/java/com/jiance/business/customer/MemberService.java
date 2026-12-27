@@ -51,21 +51,33 @@ public class MemberService {
         var old=profile(session,true);
         if (change.profileVersion()==null || change.profileVersion()!=number(old,"profileVersion"))
             throw new ServiceException("资料已更新，请重新确认",409);
+        // 登录后或结算时可以只补联系方式。未提交的字段沿用锁定的资料，显式传空字符串才清空。
         Contact contact=new Contact(change.realName(),change.phone());
-        boolean verified=change.phoneTicket()!=null && !change.phoneTicket().isBlank();
-        String avatar=clean(change.avatarUrl(),500);
-        if (!avatar.isEmpty() && !ImageStorage.isMemberAvatar(avatar))
+        String name=change.realName()==null ? (String)old.get("realName") : contact.name();
+        String phone=change.phone()==null ? (String)old.get("phone") : contact.phone();
+        String avatar=change.avatarUrl()==null ? (String)old.get("avatarUrl") : clean(change.avatarUrl(),500);
+        if (change.avatarUrl()!=null && !avatar.isEmpty() && !ImageStorage.isMemberAvatar(avatar))
             throw new ServiceException("请重新选择头像",400);
-        String gender=clean(change.gender(),10);
-        if (!List.of("","男","女","未设置").contains(gender)) throw new ServiceException("请选择性别",400);
-        String nickname=clean(change.nickname(),60);
-        if (verified) sessions.verifyPhone(session,change.phoneTicket(),contact.phone());
+        String gender=change.gender()==null ? (String)old.get("gender") : clean(change.gender(),10);
+        if (change.gender()!=null && !List.of("","男","女","未设置").contains(gender)) throw new ServiceException("请选择性别",400);
+        String nickname=change.nickname()==null ? (String)old.get("nickname") : clean(change.nickname(),60);
+        String company=change.company()==null ? (String)old.get("company") : clean(change.company(),120);
+        boolean verified=change.phoneTicket()!=null && !change.phoneTicket().isBlank();
+        boolean phoneChanged=!Objects.equals(phone,old.get("phone"));
+        String source=(String)old.get("phoneSource");
+        if (verified) {
+            if (contact.phone().isEmpty()) throw new ServiceException("请重新授权或手动填写手机号",400);
+            sessions.verifyPhone(session,change.phoneTicket(),contact.phone());
+            source="wechat";
+        } else if (phoneChanged) {
+            source=phone.isEmpty() ? "" : "manual";
+        }
         db.update("""
             update trade_member set real_name=?,nickname=?,gender=?,company=?,avatar_url=?,
-              phone_source=if(?,'wechat',if(phone<=>?,phone_source,if(?='','', 'manual'))),
-              phone_verified_at=if(?,now(),if(phone<=>?,phone_verified_at,null)),phone=?,profile_version=profile_version+1,update_time=now()
+              phone_source=?,phone_verified_at=if(?,now(),if(?,null,phone_verified_at)),
+              phone=?,profile_version=profile_version+1,update_time=now()
             where id=?
-            """,contact.name(),nickname,gender,change.company()==null?old.get("company"):clean(change.company(),120),avatar,verified,contact.phone(),contact.phone(),verified,contact.phone(),contact.phone(),session.id());
+            """,name,nickname,gender,company,avatar,source,verified,phoneChanged,phone,session.id());
         db.event("member",session.id(),session.id(),"本人","更新资料","");
         return profile(session,false);
     }

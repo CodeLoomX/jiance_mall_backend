@@ -98,8 +98,8 @@ DELETE FROM sys_menu WHERE menu_id BETWEEN 2500 AND 2525;
 -- 一级目录：内容展示
 INSERT INTO sys_menu VALUES (2500, '内容展示', 0, 1, 'content', NULL, '', '', 1, 0, 'M', '0', '0', '', 'documentation', 'admin', SYSDATE(), '', NULL, '小程序内容展示管理目录');
 
--- 二级菜单：滚动栏管理
-INSERT INTO sys_menu VALUES (2501, '滚动栏管理', 2500, 1, 'banner', 'content/banner', '', '', 1, 0, 'C', '0', '0', 'business:content:banner:list', 'slider', 'admin', SYSDATE(), '', NULL, '首页滚动栏轮播管理');
+-- 二级菜单：首页轮播
+INSERT INTO sys_menu VALUES (2501, '首页轮播', 2500, 1, 'banner', 'content/banner', '', '', 1, 0, 'C', '0', '0', 'business:content:banner:list', 'slider', 'admin', SYSDATE(), '', NULL, '首页滚动栏轮播管理');
 INSERT INTO sys_menu VALUES (2502, '滚动栏查询', 2501, 1, '', NULL, '', '', 1, 0, 'F', '0', '0', 'business:content:banner:query', '#', 'admin', SYSDATE(), '', NULL, '');
 INSERT INTO sys_menu VALUES (2503, '滚动栏新增', 2501, 2, '', NULL, '', '', 1, 0, 'F', '0', '0', 'business:content:banner:add', '#', 'admin', SYSDATE(), '', NULL, '');
 INSERT INTO sys_menu VALUES (2504, '滚动栏修改', 2501, 3, '', NULL, '', '', 1, 0, 'F', '0', '0', 'business:content:banner:edit', '#', 'admin', SYSDATE(), '', NULL, '');
@@ -113,8 +113,8 @@ INSERT INTO sys_menu VALUES (2514,'学院介绍修改',2513,1,'',NULL,'','',1,0,
 UPDATE sys_menu SET order_num=3 WHERE menu_id=1 AND path='system';
 UPDATE sys_menu SET order_num=4 WHERE menu_id=2 AND path='monitor';
 
--- 二级菜单：公告管理
-INSERT INTO sys_menu VALUES (2521, '公告管理', 2500, 4, 'notice', 'content/notice', '', 'ContentNotice', 1, 0, 'C', '0', '0', 'business:content:notice:list', 'message', 'admin', SYSDATE(), '', NULL, '面向小程序的公告管理');
+-- 二级菜单：首页公告
+INSERT INTO sys_menu VALUES (2521, '首页公告', 2500, 4, 'notice', 'content/notice', '', 'ContentNotice', 1, 0, 'C', '0', '0', 'business:content:notice:list', 'message', 'admin', SYSDATE(), '', NULL, '面向小程序的公告管理');
 INSERT INTO sys_menu VALUES (2522, '公告查询', 2521, 1, '', NULL, '', '', 1, 0, 'F', '0', '0', 'business:content:notice:query', '#', 'admin', SYSDATE(), '', NULL, '');
 INSERT INTO sys_menu VALUES (2523, '公告新增', 2521, 2, '', NULL, '', '', 1, 0, 'F', '0', '0', 'business:content:notice:add', '#', 'admin', SYSDATE(), '', NULL, '');
 INSERT INTO sys_menu VALUES (2524, '公告修改', 2521, 3, '', NULL, '', '', 1, 0, 'F', '0', '0', 'business:content:notice:edit', '#', 'admin', SYSDATE(), '', NULL, '');
@@ -192,7 +192,7 @@ DELETE FROM sys_menu WHERE menu_id IN (2000, 2011, 2012, 2013, 2014, 2015, 2021,
 
 INSERT INTO sys_menu VALUES (2000, '业务运营', 0, 2, 'business', NULL, '', '', 1, 0, 'M', '0', '0', '', 'shopping', 'admin', SYSDATE(), '', NULL, '业务运营管理目录');
 
-INSERT INTO sys_menu VALUES (2011, '认证课程管理', 2000, 2, 'course', 'course/index', '', '', 1, 0, 'C', '0', '0', 'business:course:list', 'education', 'admin', SYSDATE(), '', NULL, '认证课程管理');
+INSERT INTO sys_menu VALUES (2011, '认证课程', 2000, 2, 'course', 'course/index', '', '', 1, 0, 'C', '0', '0', 'business:course:list', 'education', 'admin', SYSDATE(), '', NULL, '认证课程管理');
 INSERT INTO sys_menu VALUES (2012, '课程查询', 2011, 1, '', NULL, '', '', 1, 0, 'F', '0', '0', 'business:course:query', '#', 'admin', SYSDATE(), '', NULL, '');
 INSERT INTO sys_menu VALUES (2013, '课程新增', 2011, 2, '', NULL, '', '', 1, 0, 'F', '0', '0', 'business:course:add', '#', 'admin', SYSDATE(), '', NULL, '');
 INSERT INTO sys_menu VALUES (2014, '课程修改', 2011, 3, '', NULL, '', '', 1, 0, 'F', '0', '0', 'business:course:edit', '#', 'admin', SYSDATE(), '', NULL, '');
@@ -234,7 +234,7 @@ CREATE TABLE IF NOT EXISTS biz_schedule_history (
     UNIQUE KEY uk_schedule_version (schedule_id,version)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
-INSERT INTO sys_menu SELECT 2001, '认证类别管理', 2000, 1, 'category', 'course/category', '', '', 1, 0, 'C', '0', '0', 'business:course:category:list', 'component', 'admin', SYSDATE(), '', NULL, ''
+INSERT INTO sys_menu SELECT 2001, '认证类别', 2000, 1, 'category', 'course/category', '', '', 1, 0, 'C', '0', '0', 'business:course:category:list', 'component', 'admin', SYSDATE(), '', NULL, ''
 WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_id=2001);
 INSERT INTO sys_menu SELECT 2002, '新增类别', 2001, 2, '', NULL, '', '', 1, 0, 'F', '0', '0', 'business:course:category:add', '#', 'admin', SYSDATE(), '', NULL, ''
 WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_id=2002);

@@ -49,4 +49,22 @@
           and del_flag = '0'
     </update>
 
+    <sql id="upsertMiniappConfig">
+        insert into cms_intro_config (config_key, title, content_json, create_by)
+        values (#{configKey}, #{title}, #{contentJson}, #{createBy})
+        on duplicate key update
+            content_json = #{contentJson},
+            del_flag = '0',
+            update_by = #{updateBy},
+            update_time = sysdate()
+    </sql>
+
+    <insert id="saveTabBar" parameterType="com.jiance.business.content.domain.CmsIntroConfig">
+        <include refid="upsertMiniappConfig" />
+    </insert>
+
+    <insert id="saveCustomerService" parameterType="com.jiance.business.content.domain.CmsIntroConfig">
+        <include refid="upsertMiniappConfig" />
+    </insert>
+
 </mapper>

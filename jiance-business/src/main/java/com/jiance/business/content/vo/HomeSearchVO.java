@@ -1,5 +1,7 @@
 package com.jiance.business.content.vo;
 
+import com.jiance.business.academy.AcademyVideoService.Card;
+
 import java.io.Serializable;
 import java.util.Collections;
 import java.util.List;
@@ -21,7 +23,7 @@ public class HomeSearchVO implements Serializable
     private List<HomeProductCardVO> products = Collections.emptyList();
 
     /** 匹配的工匠视频课程 */
-    private List<HomeVideoCardVO> videos = Collections.emptyList();
+    private List<Card> videos = Collections.emptyList();
 
     public static HomeSearchVO empty(String keyword)
     {
@@ -60,12 +62,12 @@ public class HomeSearchVO implements Serializable
         this.products = products;
     }
 
-    public List<HomeVideoCardVO> getVideos()
+    public List<Card> getVideos()
     {
         return videos;
     }
 
-    public void setVideos(List<HomeVideoCardVO> videos)
+    public void setVideos(List<Card> videos)
     {
         this.videos = videos;
     }

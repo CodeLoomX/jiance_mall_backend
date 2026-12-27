@@ -3,7 +3,7 @@ package com.jiance.business.content.domain;
 import com.jiance.common.core.domain.BaseEntity;
 
 /**
- * 企业与工匠学院介绍配置实体（对应 cms_intro_config）
+ * 小程序内容配置实体（对应 cms_intro_config）
  */
 public class CmsIntroConfig extends BaseEntity
 {
@@ -12,7 +12,7 @@ public class CmsIntroConfig extends BaseEntity
     /** 主键 ID */
     private Long id;
 
-    /** 唯一键（company_profile / craftsman_academy） */
+    /** 唯一键（company_profile / craftsman_academy / miniapp_tabbar / miniapp_customer_service） */
     private String configKey;
 
     /** 主名称 */

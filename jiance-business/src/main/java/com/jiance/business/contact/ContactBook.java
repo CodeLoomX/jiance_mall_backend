@@ -1,6 +1,7 @@
 package com.jiance.business.contact;
 
 import com.jiance.business.order.TradeData;
+import com.jiance.business.order.PaymentMode;
 import com.jiance.common.exception.ServiceException;
 import java.util.Map;
 import org.springframework.stereotype.Service;
@@ -13,9 +14,11 @@ public class ContactBook {
     public record Entry(Long id, Integer version, String name, String phone, String wechat, String qrcodeUrl) {}
     public record Advisor(String advisorName, String advisorPhone, String advisorWechat, String qrcodeUrl) {}
     private final TradeData db;
+    private final PaymentMode payment;
 
-    public ContactBook(TradeData db) {
+    public ContactBook(TradeData db, PaymentMode payment) {
         this.db = db;
+        this.payment = payment;
     }
 
     public static String dialNumber(String phone) {
@@ -63,6 +66,11 @@ public class ContactBook {
         content.put("dialNumber",contact.advisorPhone().replaceAll("[^0-9]", ""));
         content.put("wechat",contact.advisorWechat());
         content.put("qrcodeUrl",contact.qrcodeUrl());
+    }
+
+    // 支付未开放时，前台统一显示「联系顾问」，即使单个项目已开启支付。
+    public void checkForSale(Long id, boolean onlinePayEnabled) {
+        check(id, !onlinePayEnabled || !payment.available());
     }
 
     // 保存引用时加共享锁，和删除互斥，避免检查通过后留下失效引用。

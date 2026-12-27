@@ -16,6 +16,18 @@ import static org.mockito.Mockito.*;
 class ContentRulesTest
 {
     @Test
+    void academyIgnoresRetiredStatsAndKeepsFormattedText()
+    {
+        var stored = Map.<String,Object>of("plannedCourseCount",20,"storageQuotaGb",20,"extension",42);
+        String overview = "## 学院概况\n**工程实训**";
+        var data = IntroFields.merge(false,stored,Map.of("plannedCourseCount",5,"overview",overview));
+        assertFalse(data.containsKey("plannedCourseCount"));
+        assertFalse(data.containsKey("storageQuotaGb"));
+        assertEquals(42,data.get("extension"));
+        assertEquals(overview,data.get("overview"));
+    }
+
+    @Test
     void keepsDialNumberAndPreservesUnknownFields()
     {
         for (String phone : List.of("025-86208368", "13812345678", "400-123-4567", "800-123-4567"))
@@ -40,6 +52,19 @@ class ContentRulesTest
         assertEquals(5,data.get("contactId"));
         assertEquals(42,data.get("extension"));
         for (String key : List.of("hotline","dialNumber","wechat","qrcodeUrl")) assertFalse(data.containsKey(key));
+    }
+
+    @Test
+    void companyPointTracksTheOfficeAddress()
+    {
+        var existing = Map.<String,Object>of("contactId", 5, "address", "佳汇大厦");
+        var result = IntroFields.merge(true, existing, Map.of("mapPoint", "118.787944， 32.050165"));
+        assertEquals("118.787944,32.050165", result.get("mapPoint"));
+        assertEquals(result.get("mapPoint"), IntroFields.merge(true, result, Map.of("summary", "简介")).get("mapPoint"));
+        assertFalse(IntroFields.merge(true, result, Map.of("address", "新地址")).containsKey("mapPoint"));
+        assertFalse(IntroFields.merge(true, result, Map.of("mapPoint", "")).containsKey("mapPoint"));
+        for (String point : List.of("32,118", "181,30", "NaN,30", "0,0", "118,"))
+            assertThrows(ServiceException.class, () -> IntroFields.merge(true, existing, Map.of("mapPoint", point)));
     }
 
     @Test

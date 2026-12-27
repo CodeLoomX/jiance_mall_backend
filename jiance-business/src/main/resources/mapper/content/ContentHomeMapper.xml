@@ -36,18 +36,6 @@
         <result property="iconUrl"    column="icon_url" />
     </resultMap>
 
-    <resultMap id="HomeVideoCardResult" type="com.jiance.business.content.vo.HomeVideoCardVO">
-        <id     property="id"            column="id" />
-        <result property="title"         column="title" />
-        <result property="category"      column="category" />
-        <result property="lecturer"      column="lecturer" />
-        <result property="coverUrl"      column="cover_url" />
-        <result property="tag"           column="tag" />
-        <result property="playMode"      column="play_mode" />
-        <result property="durationSec"   column="duration_sec" />
-        <result property="learnersCount" column="learners_count" />
-    </resultMap>
-
     <sql id="publicCourses">
         select c.id,c.name,c.short_title,c.category,c.online_pay_enabled,c.sale_version,c.price_fen,c.hours_desc,c.teaching_mode,c.class_type,c.delivery_desc,c.cover_url,
                k.name category_name,k.icon_url category_icon
@@ -92,21 +80,6 @@
               or intro like concat('%', #{keyword}, '%')
           )
         order by is_home_recommend desc, sort_order asc, id desc
-        limit #{limit}
-    </select>
-
-    <select id="searchVideos" resultMap="HomeVideoCardResult">
-        select id, title, category, lecturer, cover_url, tag, play_mode, duration_sec, learners_count
-        from biz_craftsman_video
-        where del_flag = '0'
-          and status = '1'
-          and (
-              title like concat('%', #{keyword}, '%')
-              or lecturer like concat('%', #{keyword}, '%')
-              or tag like concat('%', #{keyword}, '%')
-              or audience like concat('%', #{keyword}, '%')
-          )
-        order by learners_count desc, id desc
         limit #{limit}
     </select>
 

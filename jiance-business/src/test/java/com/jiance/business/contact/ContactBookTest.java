@@ -1,6 +1,7 @@
 package com.jiance.business.contact;
 
 import com.jiance.business.order.TradeData;
+import com.jiance.business.order.PaymentMode;
 import com.jiance.common.exception.ServiceException;
 import java.util.HashMap;
 import java.util.Map;
@@ -10,7 +11,23 @@ import static org.mockito.Mockito.*;
 
 class ContactBookTest {
     private final TradeData db = mock(TradeData.class);
-    private final ContactBook book = new ContactBook(db);
+    private final PaymentMode payment = mock(PaymentMode.class);
+    private final ContactBook book = new ContactBook(db,payment);
+
+    @Test
+    void publishedItemsNeedAnAdvisorWheneverCheckoutIsUnavailable() {
+        when(db.one(anyString(),any(Object[].class))).thenReturn(null);
+        when(payment.available()).thenReturn(false);
+        assertThrows(ServiceException.class, () -> book.checkForSale(null,true));
+        assertThrows(ServiceException.class, () -> book.checkForSale(null,false));
+        when(db.one(contains("company_profile"))).thenReturn(Map.of("id", 3L));
+        assertDoesNotThrow(() -> book.checkForSale(null,true));
+        when(payment.available()).thenReturn(true);
+        when(db.one(contains("company_profile"))).thenReturn(null);
+        assertDoesNotThrow(() -> book.checkForSale(null,true));
+        assertThrows(ServiceException.class, () -> book.checkForSale(null,false));
+        assertThrows(ServiceException.class, () -> book.checkForSale(8L,true));
+    }
 
     @Test
     void requiresARealChannel() {

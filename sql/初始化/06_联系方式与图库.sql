@@ -73,7 +73,7 @@ INSERT INTO sys_menu SELECT 2532,'维护联系方式',2531,1,'',NULL,'','',1,0,'
  WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_id=2532 OR perms='business:contact:edit');
 INSERT INTO sys_menu SELECT 2533,'删除联系方式',2531,2,'',NULL,'','',1,0,'F','0','0','business:contact:remove','#','admin',NOW(),'',NULL,''
  WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_id=2533 OR perms='business:contact:remove');
-INSERT INTO sys_menu SELECT 2541,'图库',2500,6,'gallery','content/gallery','','',1,0,'C','0','0','business:gallery:list','picture','admin',NOW(),'',NULL,''
+INSERT INTO sys_menu SELECT 2541,'图片素材',2500,6,'gallery','content/gallery','','',1,0,'C','0','0','business:gallery:list','picture','admin',NOW(),'',NULL,''
  WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_id=2541 OR perms='business:gallery:list');
 INSERT INTO sys_menu SELECT 2542,'管理图片',2541,1,'',NULL,'','',1,0,'F','0','0','business:gallery:edit','#','admin',NOW(),'',NULL,''
  WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_id=2542 OR perms='business:gallery:edit');

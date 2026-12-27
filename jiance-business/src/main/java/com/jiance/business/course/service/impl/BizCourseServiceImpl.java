@@ -201,7 +201,7 @@ public class BizCourseServiceImpl implements BizCourseService
 
     private void validateForSale(BizCourse course)
     {
-        contacts.check(course.getContactId(), !course.getOnlinePayEnabled());
+        contacts.checkForSale(course.getContactId(), Boolean.TRUE.equals(course.getOnlinePayEnabled()));
         if (!"1".equals(categories.lockStatus(course.getCategory())))
             throw new ServiceException("请先启用认证类别");
         if (StringUtils.isBlank(course.getName()) || StringUtils.isBlank(course.getIntro())

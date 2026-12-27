@@ -4,12 +4,17 @@ package com.jiance.business.order;
 public final class TradeTasks {
     private TradeTasks() {}
 
-    public static final String ORDER_DUE =
-        "(t.pay_status='paid' and t.order_status in ('pending_schedule','pending_confirm','scheduled','pending_delivery') and e.next_time<=now())";
+    private static final String OPEN_ORDER =
+        "t.pay_status='paid' and t.order_status in ('pending_schedule','pending_confirm','scheduled','pending_delivery')";
+    // 线下登记和历史补录已有经办人。只有明确安排了回访时才提醒这两类单据。
+    public static final String FIRST_CONTACT =
+        "("+OPEN_ORDER+" and t.pay_method<>'offline' and t.historical=0 and e.id is null)";
+    public static final String ORDER_DUE = "("+OPEN_ORDER+" and e.next_time<=now())";
+    public static final String ORDER_CONTACT = "("+FIRST_CONTACT+" or "+ORDER_DUE+")";
     public static final String INQUIRY_DUE = "(t.status='callback' and e.next_time<=now())";
     public static final String ORDER_TODO =
         "(t.pay_status='refunding' or (t.pay_status='paid' and t.order_status in ('pending_schedule','pending_confirm','pending_delivery')) or "
-        +ORDER_DUE+")";
+        +ORDER_CONTACT+")";
     public static final String INQUIRY_TODO = "(t.status='pending' or "+INQUIRY_DUE+
         " or (t.kind='visit' and t.status='confirmed' and t.reception_time<date_add(curdate(),interval 1 day)))";
 

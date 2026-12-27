@@ -13,9 +13,16 @@ final class IntroFields
     private static final Pattern OLD_HOURS = Pattern.compile(
         "周([一二三四五六日])(?:至|-|~)周?([一二三四五六日])\\s*(" + CLOCK + ")\\s*[-~至]\\s*(" + CLOCK + ")");
     private static final Set<String> COMPANY = Set.of("contactId","stockCode","website","hotline","wechat","qrcodeUrl",
-        "address","summary","tags","logoUrl","serviceHours","images");
-    private static final Set<String> ACADEMY = Set.of("awardTitle","supportLevel","plannedCourseCount",
+        "address","mapPoint","summary","tags","logoUrl","serviceHours","images");
+    private static final Set<String> ACADEMY = Set.of("awardTitle","supportLevel",
         "advantages","directions","overview","coverUrl","images");
+
+    static void removeAcademyStats(Map<String, Object> data)
+    {
+        data.remove("plannedCourseCount");
+        data.remove("storageQuotaGb");
+        data.remove("storageQuotaGB");
+    }
 
     static void readLegacy(Map<String, Object> data)
     {
@@ -58,7 +65,11 @@ final class IntroFields
                 && text(data,"qrcodeUrl",500).isEmpty() && text(data,"hotline",32).isEmpty())
                 throw new ServiceException("请至少填写一种联系方式");
             text(data,"stockCode",40);
-            text(data,"address",300);
+            String address = text(data,"address",300);
+            if (address.isEmpty() || (!incoming.containsKey("mapPoint") && !address.equals(existing.get("address"))))
+                data.remove("mapPoint");
+            else if (data.containsKey("mapPoint"))
+                checkPoint(data);
             text(data,"summary",10000);
             for (Object item : list(data,"tags",30)) string(item,80,"业务标签");
             if (data.containsKey("serviceHours")) hours(data);
@@ -69,9 +80,7 @@ final class IntroFields
             text(data,"awardTitle",150);
             text(data,"supportLevel",200);
             text(data,"overview",10000);
-            data.putIfAbsent("plannedCourseCount", 0);
-            if (!(data.get("plannedCourseCount") instanceof Integer count) || count < 0)
-                throw new ServiceException("规划课程数须为非负整数");
+            removeAcademyStats(data);
             for (Object item : list(data,"directions",30)) string(item,80,"赋能方向");
             for (Object item : list(data,"advantages",30))
             {
@@ -84,6 +93,23 @@ final class IntroFields
             }
         }
         return data;
+    }
+
+    private static void checkPoint(Map<String, Object> data)
+    {
+        String point = text(data,"mapPoint",48).replace('，', ',').replace(" ", "");
+        if (point.isEmpty())
+        {
+            data.remove("mapPoint");
+            return;
+        }
+        if (!point.matches("-?[0-9]{1,3}(?:\\.[0-9]+)?,-?[0-9]{1,2}(?:\\.[0-9]+)?"))
+            throw new ServiceException("请按经度、纬度的顺序填写地图坐标，用逗号分隔");
+        String[] parts = point.split(",");
+        double longitude = Double.parseDouble(parts[0]), latitude = Double.parseDouble(parts[1]);
+        if (Math.abs(longitude) > 180 || Math.abs(latitude) > 90 || (longitude == 0 && latitude == 0))
+            throw new ServiceException("请检查地图坐标的经度和纬度");
+        data.put("mapPoint",point);
     }
 
     private static void hours(Map<String, Object> data)

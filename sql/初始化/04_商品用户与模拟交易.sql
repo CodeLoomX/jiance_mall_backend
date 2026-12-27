@@ -72,9 +72,9 @@ CREATE TABLE IF NOT EXISTS trade_event (
  KEY idx_event_subject(subject,target_id,id), KEY idx_event_member(member_id,id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
-INSERT INTO sys_menu SELECT 2100, '客户与订单', 0, 3, 'trade', NULL, '', '', 1, 0, 'M', '0', '0', '', 'peoples', 'admin', SYSDATE(), '', NULL, ''
+INSERT INTO sys_menu SELECT 2100, '客户服务', 0, 3, 'trade', NULL, '', '', 1, 0, 'M', '0', '0', '', 'peoples', 'admin', SYSDATE(), '', NULL, ''
 WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_id=2100);
-INSERT INTO sys_menu SELECT 2031, '产品商城管理', 2000, 4, 'product', 'product/index', '', '', 1, 0, 'C', '0', '0', 'business:product:list', 'shopping', 'admin', SYSDATE(), '', NULL, ''
+INSERT INTO sys_menu SELECT 2031, '产品商城', 2000, 4, 'product', 'product/index', '', '', 1, 0, 'C', '0', '0', 'business:product:list', 'shopping', 'admin', SYSDATE(), '', NULL, ''
 WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_id=2031);
 INSERT INTO sys_menu SELECT 2032, '商品详情', 2031, 1, '', NULL, '', '', 1, 0, 'F', '0', '0', 'business:product:query', '#', 'admin', SYSDATE(), '', NULL, ''
 WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_id=2032);
@@ -86,7 +86,7 @@ INSERT INTO sys_menu SELECT 2035, '删除商品', 2031, 4, '', NULL, '', '', 1, 
 WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_id=2035);
 INSERT INTO sys_menu SELECT 2036, '商品上下架', 2031, 5, '', NULL, '', '', 1, 0, 'F', '0', '0', 'business:product:publish', '#', 'admin', SYSDATE(), '', NULL, ''
 WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_id=2036);
-INSERT INTO sys_menu SELECT 2101, '订单与联系', 2100, 1, 'order', 'order/index', '', '', 1, 0, 'C', '0', '0', 'business:order:list', 'list', 'admin', SYSDATE(), '', NULL, ''
+INSERT INTO sys_menu SELECT 2101, '订单跟进', 2100, 1, 'order', 'order/index', '', '', 1, 0, 'C', '0', '0', 'business:order:list', 'list', 'admin', SYSDATE(), '', NULL, ''
 WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_id=2101);
 INSERT INTO sys_menu SELECT 2102, '订单详情', 2101, 1, '', NULL, '', '', 1, 0, 'F', '0', '0', 'business:order:query', '#', 'admin', SYSDATE(), '', NULL, ''
 WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_id=2102);

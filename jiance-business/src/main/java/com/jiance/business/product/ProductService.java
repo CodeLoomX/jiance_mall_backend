@@ -119,7 +119,8 @@ public class ProductService {
                 boolean terms=!Objects.equals(item.priceFen(),row.get("priceFen")) || !price.equals(row.get("priceLabel"))
                     || !unit.equals(row.get("unit")) || !specs.equals(row.get("specs"));
                 if ("1".equals(row.get("status")) && terms) throw new ServiceException("请先下架商品再调整价格或配置");
-                contacts.check(item.contactId(), "1".equals(row.get("status")) && !item.onlinePayEnabled());
+                if ("1".equals(row.get("status"))) contacts.checkForSale(item.contactId(),item.onlinePayEnabled());
+                else contacts.check(item.contactId(),false);
                 boolean changed=terms || !name.equals(row.get("name")) || enabled(row)!=item.onlinePayEnabled() || !delivery.equals(row.get("deliveryDesc"));
                 values.add(changed?1:0);
                 values.add(item.id());
@@ -143,8 +144,8 @@ public class ProductService {
         if (!"1".equals(body.status()) && !"0".equals(body.status())) throw new ServiceException("请选择发布状态");
         if ("1".equals(body.status()) && enabled(row))
             validatePrice((Integer)row.get("priceFen"),(String)row.get("unit"),(String)row.get("deliveryDesc"));
-        if ("1".equals(body.status()) && !enabled(row))
-            contacts.check((Long) row.get("contactId"),true);
+        if ("1".equals(body.status()))
+            contacts.checkForSale((Long) row.get("contactId"),enabled(row));
         db.update("update biz_product set status=?,version=version+1,sale_version=sale_version+1,update_by=? where id=?",body.status(),actor,id);
         db.event("product",id,null,actor,"1".equals(body.status())?"上架":"下架","");
         cache.evictHomeInit();

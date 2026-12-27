@@ -37,6 +37,22 @@ class CheckoutRulesTest {
     }
 
     @Test
+    void bothOrderTypesMustHaveSavedAndConfirmedContactBeforePayment() {
+        when(db.one(anyString(),any(Object[].class))).thenReturn(null);
+        for (var item: List.of(course,product)) {
+            when(members.profile(user,true)).thenReturn(Map.of("profileVersion",2));
+            assertEquals(422,assertThrows(ServiceException.class,() -> service.create(user,item)).getCode());
+            when(members.profile(user,true)).thenReturn(Map.of("profileVersion",2,"realName",item.name(),"phone",item.phone()));
+            var missingName = new Checkout(item.type(),item.itemId(),null,1,null,2,"",item.phone(),"retry",null);
+            var missingPhone = new Checkout(item.type(),item.itemId(),null,1,null,2,item.name(),"","retry",null);
+            assertEquals(422,assertThrows(ServiceException.class,() -> service.create(user,missingName)).getCode());
+            assertEquals(422,assertThrows(ServiceException.class,() -> service.create(user,missingPhone)).getCode());
+        }
+        verifyNoInteractions(courses,products);
+        verify(db,never()).update(anyString(),any(Object[].class));
+    }
+
+    @Test
     void staleOrChangedContactCannotCreateOrder() {
         when(db.one(anyString(), eq(1L), eq("test-key"))).thenReturn(null);
         for (var profile : List.of(

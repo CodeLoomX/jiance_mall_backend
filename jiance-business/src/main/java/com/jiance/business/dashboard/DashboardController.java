@@ -96,7 +96,8 @@ public class DashboardController {
 
     private List<Map<String,Object>> todos(TradeScope scope) {
         String orders="select 'order' section,t.id,t.item_name,case when "+TradeTasks.ORDER_DUE+
-            " then 'callback' when t.pay_status='refunding' then t.pay_status else t.order_status end status,"+
+            " then 'callback' when "+TradeTasks.FIRST_CONTACT+" then 'first_contact' "+
+            "when t.pay_status='refunding' then t.pay_status else t.order_status end status,"+
             "t.pay_method,t.update_time,e.next_time due_time from trade_order"+TradeTasks.followJoin("order")+
             "where t.del_flag='0' and "+scope.orders("t.")+" and "+TradeTasks.ORDER_TODO;
         String inquiries="select 'inquiry',t.id,t.item_name,if(t.kind='visit' and t.status='pending','visit_pending',t.status),"+

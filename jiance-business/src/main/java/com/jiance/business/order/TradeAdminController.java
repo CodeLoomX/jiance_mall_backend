@@ -15,6 +15,7 @@ import com.jiance.common.exception.ServiceException;
 import com.jiance.common.utils.SecurityUtils;
 import java.util.*;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
@@ -142,6 +143,19 @@ public class TradeAdminController {
         };
     }
 
+    /** 提醒随最新联系记录变化。只返回当前人员可处理的订单汇总，不传客户资料。 */
+    @GetMapping("/order/contact-reminder")
+    @PreAuthorize("@ss.hasPermi('business:order:list') and @ss.hasPermi('business:order:query') and @ss.hasPermi('business:order:follow')")
+    public AjaxResult contactReminder() {
+        var scope=TradeScope.current();
+        return success(db.one("""
+            select count(*) total, count(case when t.pay_method='mock' then 1 end) mock_count,
+                coalesce(max(case when e.id is null then t.id end),0) latest_id,
+                count(e.id) due_count
+            from trade_order
+            """+TradeTasks.followJoin("order")+"where t.del_flag='0' and "+scope.orders("t.")+" and "+TradeTasks.ORDER_CONTACT));
+    }
+
     @GetMapping("/{kind:order|inquiry}/list")
     @PreAuthorize("@ss.hasPermi('business:order:list')")
     @SuppressWarnings("unchecked")
@@ -173,6 +187,7 @@ public class TradeAdminController {
         if (order) {
             f.where("t.del_flag='0'").equal("t.historical",q.get("historical")).equal("t.pay_method",q.get("method"));
             if ("1".equals(q.get("todo"))) f.where(TradeTasks.ORDER_TODO);
+            if ("1".equals(q.get("contact"))) f.where(TradeTasks.ORDER_CONTACT);
             if ("1".equals(q.get("unassigned")) || "pending_schedule".equals(q.get("status")))
                 f.where("t.biz_type='course' and t.pay_status='paid' and t.order_status='pending_schedule' and t.schedule_id is null");
             f.search(q.get("keyword"),"t.student_name","t.student_phone","t.order_no","t.item_name","t.schedule_name","p.schedule_name","t.member_id")
@@ -191,7 +206,8 @@ public class TradeAdminController {
             t.order_no,t.biz_type,t.historical,t.student_name as name,t.student_phone as phone,t.amount_fen,t.paid_fen,t.expire_time,
             t.buyer_remark,t.course_id,t.schedule_id,coalesce(p.schedule_name,t.schedule_name) schedule_name,
             coalesce(p.start_date,t.start_date) start_date,t.pay_method,t.pay_status,t.order_status,t.pay_time,t.refund_time,t.close_time,
-            """:"t.kind,t.name,t.phone,t.status,t.visit_date,t.reception_time,t.visit_version,";
+            """+"case when "+TradeTasks.FIRST_CONTACT+" then 'first_contact' when "+TradeTasks.ORDER_DUE+
+            " then 'callback' end as contact_task,":"t.kind,t.name,t.phone,t.status,t.visit_date,t.reception_time,t.visit_version,";
         String from=table(kind)+TradeTasks.followJoin(kind);
         if (order) from+=" left join biz_course_schedule p on p.id=t.schedule_id ";
         return new Query(fields+"t.id,t.member_id,t.item_name,t.create_time,e.actor,e.next_time",from,f,date+" desc,t.id desc");
@@ -294,7 +310,8 @@ public class TradeAdminController {
         String next=clean(body.nextTime(),19);
         if (!next.isBlank()) {
             try {
-                LocalDateTime.parse(next.replace(' ','T'));
+                if (!LocalDateTime.parse(next.replace(' ','T')).isAfter(LocalDateTime.now(ZoneId.of("Asia/Shanghai"))))
+                    throw new ServiceException("下次回访时间应晚于当前时间",400);
             } catch (java.time.DateTimeException ex) {
                 throw new ServiceException("请选择回访时间",400);
             }

@@ -4,7 +4,6 @@ import java.util.List;
 import org.apache.ibatis.annotations.Param;
 import com.jiance.business.content.vo.HomeCourseCardVO;
 import com.jiance.business.content.vo.HomeProductCardVO;
-import com.jiance.business.content.vo.HomeVideoCardVO;
 
 /**
  * 小程序首页推荐与全局搜索只读聚合 Mapper
@@ -25,6 +24,4 @@ public interface ContentHomeMapper
     /** 全局关键字搜索已上架商城商品 */
     List<HomeProductCardVO> searchProducts(@Param("keyword") String keyword, @Param("limit") int limit);
 
-    /** 全局关键字搜索已上架工匠视频（仅返回封面等元数据，不返回视频流） */
-    List<HomeVideoCardVO> searchVideos(@Param("keyword") String keyword, @Param("limit") int limit);
 }

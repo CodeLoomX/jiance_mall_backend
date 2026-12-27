@@ -81,7 +81,7 @@ WHERE kind='visit' AND status IN ('contacted','callback') AND reception_time IS 
 -- 仅收回删除日志的授权，不改变历史操作记录。
 DELETE rm FROM sys_role_menu rm JOIN sys_menu m ON m.menu_id=rm.menu_id WHERE m.perms='monitor:operlog:remove';
 DELETE FROM sys_menu WHERE perms='monitor:operlog:remove';
-UPDATE sys_menu SET menu_name='客户管理' WHERE menu_id=2121 AND perms='business:customer:list' AND menu_name='小程序用户';
+UPDATE sys_menu SET menu_name='客户档案' WHERE menu_id=2121 AND perms='business:customer:list' AND menu_name='小程序用户';
 UPDATE sys_menu SET menu_name='维护客户资料' WHERE menu_id=2128 AND perms='business:customer:edit' AND menu_name='维护单位与标签';
 
 INSERT INTO sys_menu SELECT 2111, '历史订单补录', 2101, 10, '', NULL, '', '', 1, 0, 'F', '0', '0', 'business:order:history', '#', 'admin', SYSDATE(), '', NULL, ''
