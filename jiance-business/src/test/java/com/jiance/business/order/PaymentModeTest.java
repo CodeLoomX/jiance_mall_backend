@@ -22,6 +22,20 @@ class PaymentModeTest {
     }
 
     @Test
+    void rehearsalMustUseDedicatedStores() {
+        var dev = mode(true, "druid", "local");
+        var trial = mode(true, "druid", "trial");
+        var live = mode(false, "druid");
+        dev.checkStore("dev_rehearsal",13);
+        trial.checkStore("trial_rehearsal",14);
+        live.checkStore("commerce",0);
+        assertThrows(IllegalStateException.class, () -> dev.checkStore("commerce",13));
+        assertThrows(IllegalStateException.class, () -> trial.checkStore("trial_rehearsal",0));
+        assertThrows(IllegalStateException.class, () -> live.checkStore("trial_rehearsal",0));
+        assertThrows(IllegalStateException.class, () -> live.checkStore("commerce",13));
+    }
+
+    @Test
     void localDefaultsStayLocalAndMixedProfilesAreRejected() {
         assertTrue(mode(null,"local").available());
         assertTrue(mode(true,"druid","local").available());
@@ -62,6 +76,10 @@ class PaymentModeTest {
                 if (flag != null) {
                     sources.addFirst(new MapPropertySource("test", Map.of("jiance.payment.mock-enabled", flag)));
                 }
+                sources.addFirst(new MapPropertySource("stores",Map.of("spring.data.redis.database","14")));
+                var jdbc=mock(org.springframework.jdbc.core.JdbcTemplate.class);
+                when(jdbc.queryForObject("select database()",String.class)).thenReturn("trial_rehearsal");
+                context.registerBean(org.springframework.jdbc.core.JdbcTemplate.class, () -> jdbc);
                 context.register(PaymentMode.class);
                 context.refresh();
                 var payment = context.getBean(PaymentMode.class);

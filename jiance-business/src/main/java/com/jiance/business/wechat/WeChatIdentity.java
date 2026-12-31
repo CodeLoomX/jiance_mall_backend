@@ -131,6 +131,21 @@ public class WeChatIdentity {
         return Map.of("total",rows.size(),"bound",bound);
     }
 
+    public String appId() { return appid; }
+
+    public int sendSchedule(Map<String,Object> body) throws IOException, InterruptedException {
+        long deadline=System.nanoTime()+TIMEOUT.toNanos();
+        for (int attempt=0;attempt<2;attempt++) {
+            var access=token(deadline);
+            var result=post("https://api.weixin.qq.com/cgi-bin/message/subscribe/send?access_token="+encode(access),
+                body,remaining(deadline));
+            int code=result.path("errcode").asInt(-1);
+            if (code!=40001 && code!=40014 && code!=42001) return code;
+            discardToken(access);
+        }
+        return 40001;
+    }
+
     public String phone(String code) {
         if (!configured() || code==null || code.isBlank() || code.length()>512)
             throw new ServiceException("请重新授权或手动填写手机号",400);

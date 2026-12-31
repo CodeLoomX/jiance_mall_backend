@@ -11,7 +11,9 @@ public class OrderController {
     private final CheckoutService checkout;
     private final OrderService orders;
 
-    public OrderController(CheckoutService checkout, OrderService orders) {
+    private final ScheduleMessenger messenger;
+    public OrderController(CheckoutService checkout, OrderService orders, ScheduleMessenger messenger) {
+        this.messenger=messenger;
         this.checkout=checkout;
         this.orders=orders;
     }
@@ -43,7 +45,9 @@ public class OrderController {
 
     @GetMapping({"/order/{no}","/order/{no}/pay-status"})
     public AjaxResult order(@RequestAttribute Session mp,@PathVariable String no) {
-        return success(orders.mine(mp.id(),no));
+        var row=orders.mine(mp.id(),no);
+        if (messenger.enabled()) row.put("reminderTemplate",messenger.template());
+        return success(row);
     }
 
     @PostMapping("/order/{no}/refund")

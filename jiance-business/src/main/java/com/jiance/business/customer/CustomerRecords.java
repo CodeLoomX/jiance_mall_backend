@@ -89,9 +89,11 @@ public class CustomerRecords {
             }
             var result = db.page("""
                 t.order_no,t.item_name,coalesce(p.schedule_name,t.schedule_name) schedule_name,
-                coalesce(p.start_date,t.start_date) start_date,coalesce(p.location,t.location) location,
+                coalesce(p.start_date,t.start_date) start_date,coalesce(p.start_time,t.start_time) start_time,
+                coalesce(p.location,t.location) location,j.reply,
+                if(timestamp(p.start_date,p.start_time)>timestampadd(hour,8,utc_timestamp()),1,0) future,
                 t.paid_fen,t.pay_method,t.pay_status,t.order_status,t.pay_time,t.create_time
-                ""","trade_order t left join biz_course_schedule p on p.id=t.schedule_id",filter,"coalesce(t.pay_time,t.create_time) desc,t.id desc",page,size);
+                ""","trade_order t left join biz_course_schedule p on p.id=t.schedule_id and t.order_status<>'completed' left join trade_course_journey j on j.order_id=t.id",filter,"coalesce(t.pay_time,t.create_time) desc,t.id desc",page,size);
             return result.put("counts",db.one("select " + ORDER_TOTALS +
                 " from trade_order where member_id=? and del_flag='0'", id));
         }
@@ -250,7 +252,7 @@ public class CustomerRecords {
             case "orders" -> db.page("""
                 t.id,t.order_no,t.item_name,t.biz_type,coalesce(p.schedule_name,t.schedule_name) schedule_name,
                 t.paid_fen,t.pay_method,t.order_status,t.pay_status,t.pay_time,t.create_time
-                ""","trade_order t left join biz_course_schedule p on p.id=t.schedule_id",
+                ""","trade_order t left join biz_course_schedule p on p.id=t.schedule_id and t.order_status<>'completed'",
                 f.where("t.del_flag='0'").where(scope.orders("t.")),"coalesce(t.pay_time,t.create_time) desc,t.id desc",page,size);
             case "inquiries" -> db.page("id,kind,item_name,status,visit_date,reception_time,create_time",
                 "trade_inquiry",f.where(scope.inquiries("")),"id desc",page,size);

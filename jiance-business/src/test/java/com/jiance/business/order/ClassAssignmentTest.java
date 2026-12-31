@@ -35,7 +35,8 @@ class ClassAssignmentTest {
         plan.setVersion(1);
         plan.setEnrolledCount(1);
         assertThrows(ServiceException.class, () -> service.change(batch, false, "教务"));
-        verifyNoInteractions(db);
+        verify(db,times(2)).count(contains("biz_schedule_guard"));
+        verifyNoMoreInteractions(db);
     }
 
     @Test
@@ -52,6 +53,21 @@ class ClassAssignmentTest {
         when(db.one(anyString(), eq(8L))).thenReturn(Map.of("id", 8L, "scheduleId", 5L,
             "orderStatus", "scheduled", "seatStatus", "confirmed"));
         assertThrows(ServiceException.class, () -> service.change(batch, true, "教务"));
+        verify(db, never()).update(anyString(), any(Object[].class));
+    }
+
+    @Test
+    void unrecordedPaymentCannotBeAssigned() {
+        when(db.one(anyString(), eq(8L))).thenReturn(Map.of("payStatus", "unrecorded"));
+        assertEquals(409, assertThrows(ServiceException.class, () -> service.change(batch, false, "教务")).getCode());
+        verify(db, never()).update(anyString(), any(Object[].class));
+    }
+
+    @Test
+    void wrongCourseCannotBeAssigned() {
+        plan.setCourseId(1L);
+        when(db.one(anyString(), eq(8L))).thenReturn(pending(8L, 2L, "mock"));
+        assertThrows(ServiceException.class, () -> service.change(batch, false, "教务"));
         verify(db, never()).update(anyString(), any(Object[].class));
     }
 

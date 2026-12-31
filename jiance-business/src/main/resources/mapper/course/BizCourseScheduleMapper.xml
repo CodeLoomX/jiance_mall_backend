@@ -38,6 +38,7 @@
         <result property="payStatus" column="pay_status" />
         <result property="studentName"  column="student_name" />
         <result property="studentPhone" column="student_phone" />
+        <result property="reply" column="reply"/>
         <result property="orderStatus"  column="order_status" />
         <result property="buyerRemark"  column="buyer_remark" />
         <result property="payTime"      column="pay_time" />
@@ -52,6 +53,7 @@
                   or timestamp(s.start_date,s.start_time) &lt;= <include refid="com.jiance.business.course.mapper.BizCourseScheduleMapper.nowBj"/> then '已开班'
              when s.enrollment_open=0 then '已关闭'
              when s.start_time is null then '时间待补全'
+             when not exists (select 1 from biz_schedule_lesson l where l.schedule_id=s.id) then '课表待补全'
              when (s.enrolled_count+s.mock_count) >= s.capacity then '已满班'
              else null end
     </sql>
@@ -83,7 +85,7 @@
         <if test="enrollStatus != null and enrollStatus != ''">
             <choose>
                 <when test="enrollStatus == 'assignable'">and (<include refid="reason"/>) is null</when>
-                <when test="enrollStatus == 'unconfirmed'">and (<include refid="reason"/>) = '时间待补全'</when>
+                <when test="enrollStatus == 'unconfirmed'">and (<include refid="reason"/>) in ('时间待补全','课表待补全')</when>
                 <when test="enrollStatus == 'paused'">and (<include refid="reason"/>) = '已关闭'</when>
                 <when test="enrollStatus == 'started'">and (<include refid="reason"/>) = '已开班'</when>
                 <otherwise>and (<include refid="status"/>) = #{enrollStatus}</otherwise>
@@ -100,7 +102,9 @@
                 where o.schedule_id=s.id and o.del_flag='0' and o.seat_status='confirmed' and o.pay_method!='mock')
         </if>
         order by (s.enroll_status='archived') asc,
-                 case when s.enroll_status='archived' then s.start_date end desc,
+                 (timestamp(s.start_date, coalesce(s.start_time,'23:59:59')) &lt;= timestampadd(hour,8,utc_timestamp())) asc,
+                 case when timestamp(s.start_date, coalesce(s.start_time,'23:59:59')) &lt;= timestampadd(hour,8,utc_timestamp())
+                      then s.start_date end desc,
                  s.start_date asc, s.start_time, s.id asc
     </select>
 
@@ -174,7 +178,9 @@
             'enrollmentOpen',enrollment_open),#{operator} from biz_course_schedule where id=#{id}
     </insert>
     <select id="selectScheduleStudents" resultMap="ScheduleStudentResult">
-        select id as order_id, member_id, item_name, order_no, pay_method, pay_status, student_name,
+        select case when pay_status='paid' and order_status='scheduled' and member_id is not null
+               then (select j.reply from trade_course_journey j where j.order_id=trade_order.id) end reply,
+               id as order_id, member_id, item_name, order_no, pay_method, pay_status, student_name,
                case when length(student_phone)>=11 then concat(left(student_phone,3),'****',right(student_phone,4)) else '****' end student_phone, if(pay_status='refunding','refunding',order_status) order_status, buyer_remark, create_time, date_format(pay_time,'%Y-%m-%d %H:%i:%s') pay_time
         from trade_order
         where del_flag = '0'

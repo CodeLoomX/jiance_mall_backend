@@ -121,6 +121,7 @@ public class OfflineOrders {
             var details=new JSONObject();
             details.put("category",course.getCategory());
             details.put("hours",course.getHoursDesc());
+            details.put("trainingDays",course.getTrainingDays());
             return new Sale(course.getName(),course.getSaleVersion(),null,null,null,null,course.getTeachingMode(),details);
         }
         if (body.scheduleId()==null) throw new ServiceException("请选择原班期",400);
@@ -157,6 +158,7 @@ public class OfflineOrders {
         var snapshot=new JSONObject();
         snapshot.put("category",course.getCategory());
         snapshot.put("hours",course.getHoursDesc());
+        snapshot.put("trainingDays",course.getTrainingDays());
         snapshot.put("counted",body.counted());
         return new Sale(course.getName(),course.getSaleVersion(),plan.getScheduleName(),plan.getStartDate(),plan.getStartTime(),
             plan.getLocation(),course.getTeachingMode(),snapshot);
@@ -183,6 +185,7 @@ public class OfflineOrders {
 
     @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public Map<String,Object> create(Entry body, String actor) {
+        if (body.scheduleId()!=null) ClassTimetable.guard(db);
         String key=required(body.requestKey(),64,"请求编号");
         if (body.itemId()==null || body.type()==null) throw new ServiceException("请选择成交项目",400);
         var now=LocalDateTime.now(ZoneId.of("Asia/Shanghai")).withNano(0);
@@ -244,6 +247,7 @@ public class OfflineOrders {
             throw new ServiceException("该记录已补录，请刷新订单列表",409);
         }
         long id=db.count("select id from trade_order where order_no=?",no);
+        if (body.scheduleId()!=null && !body.completed()) ClassTimetable.check(db,body.scheduleId());
         String detail=body.counted()?"使用已统计名额":sale.name();
         db.event("order",id,body.memberId(),actor,body.historical()?"历史补录":"线下补录",
             unrecorded ? detail+" · 金额未登记" : detail);
@@ -308,6 +312,7 @@ public class OfflineOrders {
                 throw new ServiceException("名额记录异常，请核对",409);
         }
         var member=(Long)order.get("memberId");
+        CourseJourney.resolve(db,id,refunded?"refund":"void",actor);
         if (refunded) {
             db.update("""
                 update trade_order set order_status='refunded',pay_status='refunded',refund_time=now(),

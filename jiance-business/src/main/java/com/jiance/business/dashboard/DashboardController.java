@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 public class DashboardController {
+    private static final String SIMULATED = "del_flag='0' and pay_status in ('paid','refunding') and pay_method='mock'";
     private static final String ACTIVE = "del_flag='0' and pay_status in ('paid','refunding','unrecorded') and pay_method<>'mock'";
     private final TradeData db;
 
@@ -53,6 +54,22 @@ public class DashboardController {
             from trade_member where del_flag='0'
             """, today,today));
         boolean canViewOrders = SecurityUtils.hasPermi("business:order:list");
+        if (canViewOrders) {
+            totals.put("changeCount",db.count("""
+                select count(*) from trade_order t join trade_course_journey j on j.order_id=t.id
+                where t.del_flag='0' and t.pay_status='paid' and t.order_status='scheduled' and j.reply='change' and
+                """+scope.orders("t.")));
+            totals.put("mockOrders",db.count("select count(*) from trade_order where "+SIMULATED+" and "+scope.orders("")));
+            totals.putAll(db.one("""
+                select count(case when %s then 1 end) contact_count,
+                    count(case when %s then 1 end) schedule_count,
+                    count(case when %s then 1 end) followed_count,
+                    count(case when %s then 1 end) no_plan_count,
+                    count(case when t.pay_status='refunding' then 1 end) refund_count
+                from trade_order %s where t.del_flag='0' and %s
+                """.formatted(TradeTasks.ORDER_CONTACT, TradeTasks.UNASSIGNED, TradeTasks.FOLLOWED, TradeTasks.NO_PLAN, TradeTasks.followJoin("order"), scope.orders("t."))));
+            if (scope.visits()) totals.put("visitCount",db.count("select count(*) from trade_inquiry where kind='visit' and status='pending'"));
+        }
         return AjaxResult.success(Map.of("totals", totals, "trend", trend(today,scope), "plans", scope.courses()?plans():List.of(),
             "todos", canViewOrders ? todos(scope) : List.of()));
     }
@@ -64,19 +81,25 @@ public class DashboardController {
             from trade_inquiry where %s and kind in ('course','product') and create_time>=? group by date(create_time)
             union all
             select date(coalesce(pay_time,create_time)) day_key, count(*) n, if(biz_type='product','products','registrations') metric
-            from trade_order where coalesce(pay_time,create_time)>=? and
-            """.formatted(scope.inquiries("")) + ACTIVE + " and "+scope.orders("")+" group by date(coalesce(pay_time,create_time)),biz_type", start, start);
+            from trade_order where coalesce(pay_time,create_time)>=? and %s and %s
+            group by date(coalesce(pay_time,create_time)),biz_type
+            union all
+            select date(pay_time) day_key, count(*) n, 'mockOrders' metric
+            from trade_order where pay_time>=? and %s and %s group by date(pay_time)
+            """.formatted(scope.inquiries(""), ACTIVE, scope.orders(""), SIMULATED,
+                    SecurityUtils.hasPermi("business:order:list") ? scope.orders("") : "1=0"), start, start, start);
         List<Map<String,Object>> days = new ArrayList<>();
         for (int i=0; i<7; i++) {
             String date = start.plusDays(i).toString();
-            long registrations=0, inquiries=0, products=0;
+            long registrations=0, inquiries=0, products=0, mockOrders=0;
             for (var value: values) {
                 if (!date.equals(value.get("dayKey"))) continue;
                 if ("registrations".equals(value.get("metric"))) registrations=TradeData.number(value,"n");
                 else if ("products".equals(value.get("metric"))) products=TradeData.number(value,"n");
+                else if ("mockOrders".equals(value.get("metric"))) mockOrders=TradeData.number(value,"n");
                 else inquiries=TradeData.number(value,"n");
             }
-            days.add(Map.of("date",date,"products",products,"registrations",registrations,"inquiries",inquiries));
+            days.add(Map.of("date",date,"products",products,"registrations",registrations,"inquiries",inquiries,"mockOrders",mockOrders));
         }
         return days;
     }
@@ -95,15 +118,15 @@ public class DashboardController {
     }
 
     private List<Map<String,Object>> todos(TradeScope scope) {
-        String orders="select 'order' section,t.id,t.item_name,case when "+TradeTasks.ORDER_DUE+
+        String orders="select 'order' section,t.id,t.biz_type kind,t.student_name contact_name,t.item_name,case when "+TradeTasks.ORDER_DUE+
             " then 'callback' when "+TradeTasks.FIRST_CONTACT+" then 'first_contact' "+
             "when t.pay_status='refunding' then t.pay_status else t.order_status end status,"+
             "t.pay_method,t.update_time,e.next_time due_time from trade_order"+TradeTasks.followJoin("order")+
             "where t.del_flag='0' and "+scope.orders("t.")+" and "+TradeTasks.ORDER_TODO;
-        String inquiries="select 'inquiry',t.id,t.item_name,if(t.kind='visit' and t.status='pending','visit_pending',t.status),"+
+        String inquiries="select 'inquiry',t.id,t.kind,t.name,t.item_name,if(t.kind='visit' and t.status='pending','visit_pending',t.status),"+
             "null,t.update_time,if(t.kind='visit',t.reception_time,e.next_time) from trade_inquiry"+
             TradeTasks.followJoin("inquiry")+"where "+scope.inquiries("t.")+" and "+TradeTasks.INQUIRY_TODO;
         return db.list("select * from ("+orders+" union all "+inquiries+") tasks "+
-            "order by (status='callback') desc, due_time is null,due_time,update_time desc,id desc limit 5");
+            "order by (status='callback') desc, due_time is null,due_time,update_time,id limit 10");
     }
 }

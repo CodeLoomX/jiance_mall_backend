@@ -16,6 +16,8 @@ import com.jiance.business.course.mapper.BizCourseMapper;
 import com.jiance.business.course.mapper.BizCourseScheduleMapper;
 import com.jiance.business.course.service.BizCourseScheduleService;
 import com.jiance.business.order.TradeData;
+import com.jiance.business.order.ClassTimetable;
+import com.jiance.business.order.CourseJourney;
 import com.jiance.common.utils.SecurityUtils;
 import static com.jiance.business.course.constant.CourseConstants.ENROLL_ARCHIVED;
 import com.jiance.common.exception.ServiceException;
@@ -29,11 +31,13 @@ public class BizCourseScheduleServiceImpl implements BizCourseScheduleService
 
     private final BizCourseScheduleMapper scheduleMapper;
     private final BizCourseMapper courseMapper;
+    private final TradeData db;
 
     public BizCourseScheduleServiceImpl(
         BizCourseScheduleMapper scheduleMapper,
-        BizCourseMapper courseMapper)
+        BizCourseMapper courseMapper, TradeData db)
     {
+        this.db = db;
         this.scheduleMapper = scheduleMapper;
         this.courseMapper = courseMapper;
     }
@@ -52,6 +56,7 @@ public class BizCourseScheduleServiceImpl implements BizCourseScheduleService
         {
             throw new ServiceException("开班计划不存在");
         }
+        schedule.setLessons(ClassTimetable.load(db,id));
         return schedule;
     }
 
@@ -60,12 +65,27 @@ public class BizCourseScheduleServiceImpl implements BizCourseScheduleService
     public int createSchedule(ScheduleSaveDTO dto, String operator)
     {
         dto.setId(null);
-        if (!dto.isHistorical() && dto.getCourseId() != null)
-            throw new ServiceException("新班级无需选择课程，请刷新后重试", 400);
+        if (!dto.isHistorical()) {
+            if (dto.isMixed() == (dto.getCourseId() != null))
+                throw new ServiceException("请选择对应课程或跨课合班", 400);
+            if (!dto.isMixed() && courseMapper.lockCourse(dto.getCourseId()) == null)
+                throw new ServiceException("课程不存在，请重新选择", 409);
+        }
         BizCourseSchedule entity = build(dto, 0);
         entity.setCreateBy(operator);
         entity.setUpdateBy(operator);
-        return scheduleMapper.insertSchedule(entity);
+        int count=scheduleMapper.insertSchedule(entity);
+        if (!dto.isHistorical() && dto.getLessons()!=null) {
+            validateLessons(dto);
+            ClassTimetable.replace(db,entity.getId(),dto.getLessons());
+        }
+        return count;
+    }
+
+    private void validateLessons(ScheduleSaveDTO dto) {
+        int days=dto.getCourseId()==null?1:(int)db.count(
+            "select coalesce(training_days,1) from biz_course where id=?",dto.getCourseId());
+        ClassTimetable.validate(dto.getLessons(),dto.getStartDate(),dto.getStartTime(),days);
     }
 
     private void requireHistory()
@@ -132,9 +152,10 @@ public class BizCourseScheduleServiceImpl implements BizCourseScheduleService
     }
 
     @Override
-    @Transactional
+    @Transactional(isolation=Isolation.READ_COMMITTED)
     public int updateSchedule(ScheduleSaveDTO dto, String operator)
     {
+        ClassTimetable.guard(db);
         BizCourseSchedule row = lock(dto.getId());
         if (ENROLL_ARCHIVED.equals(row.getEnrollStatus()) != dto.isHistorical())
             throw new ServiceException("普通班期和历史班期不能相互转换", 409);
@@ -147,8 +168,24 @@ public class BizCourseScheduleServiceImpl implements BizCourseScheduleService
         entity.setId(row.getId());
         entity.setVersion(dto.getVersion());
         entity.setUpdateBy(operator);
+        var old=ClassTimetable.load(db,row.getId());
+        boolean timeChanged=!Objects.equals(row.getStartDate(),entity.getStartDate()) || !Objects.equals(row.getStartTime(),entity.getStartTime());
+        boolean revised=!dto.isHistorical() && dto.getLessons()!=null && !old.equals(dto.getLessons());
+        if (!old.isEmpty() && timeChanged && dto.getLessons()==null)
+            throw new ServiceException("调整开班时间时请一并更新课表",409);
+        if (revised) validateLessons(dto);
+        if (!dto.isHistorical() && timeChanged && row.getStartTime()!=null && row.getEnrolledCount()>0
+                && ("已开班".equals(row.getUnavailableReason()) || !dto.getStartDate().atTime(dto.getStartTime()).isAfter(LocalDateTime.now(ZoneId.of("Asia/Shanghai")))))
+            throw new ServiceException("已有学员的班级不能跨开班时间改期，请复制新班",409);
         scheduleMapper.saveHistory(row.getId(), operator);
         if (scheduleMapper.updateSchedule(entity) != 1) throw new ServiceException(conflict);
+        if (revised) {
+            ClassTimetable.replace(db,row.getId(),dto.getLessons());
+            ClassTimetable.check(db,row.getId());
+        }
+        if (revised || timeChanged
+                || !Objects.equals(row.getLocation(), entity.getLocation()) || !Objects.equals(row.getScheduleName(), entity.getScheduleName()))
+            CourseJourney.reschedule(db, row.getId(),entity.getScheduleName()+" · "+entity.getStartDate()+" "+entity.getStartTime()+" · "+entity.getLocation());
         return 1;
     }
 

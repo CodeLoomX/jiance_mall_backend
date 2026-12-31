@@ -15,8 +15,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class CheckoutService {
     public record Checkout(String type,Long itemId,Long scheduleId,Integer saleVersion,Integer scheduleVersion,
-        Integer profileVersion,String name,String phone,String requestKey,String buyerRemark) {}
-    record Offer(String name, int price, int version, String teachingMode, String snapshot) {}
+        Integer profileVersion,String name,String phone,String requestKey,String buyerRemark,String preference,Integer policyVersion) {}
+    record Offer(String name, int price, int version, String teachingMode, String snapshot, Map<String,Object> policy) {}
 
     private final TradeData db;
     private final MemberService members;
@@ -42,14 +42,15 @@ public class CheckoutService {
             if (course==null || !"1".equals(course.getStatus())) throw new ServiceException("课程已下架",404);
             if (!Boolean.TRUE.equals(course.getOnlinePayEnabled())) throw new ServiceException("课程已改为联系顾问",410);
             return new Offer(course.getName(),course.getPriceFen(),course.getSaleVersion(),course.getTeachingMode(),
-                JSON.toJSONString(Map.of("category",course.getCategory(),"hours",course.getHoursDesc())));
+                JSON.toJSONString(Map.of("category",course.getCategory(),"hours",course.getHoursDesc(),
+                    "trainingDays",Objects.requireNonNullElse(course.getTrainingDays(),1))),CourseJourney.policy(db));
         }
         if ("product".equals(request.type())) {
             var product=products.detail(request.itemId(),false,lock);
             if (!enabled(product)) throw new ServiceException("商品已改为联系顾问",410);
             return new Offer((String)product.get("name"),(int)number(product,"priceFen"),(int)number(product,"saleVersion"),
                 null,JSON.toJSONString(Map.of("specs",product.get("specs"),
-                "unit",product.get("unit"),"deliveryDesc",product.get("deliveryDesc"))));
+                "unit",product.get("unit"),"deliveryDesc",product.get("deliveryDesc"))),null);
         }
         throw new ServiceException("请选择课程或商品",400);
     }
@@ -95,6 +96,8 @@ public class CheckoutService {
         }
         var offer=load(req,true);
         validateOffer(req,offer);
+        if (course && req.policyVersion()!=null && !req.policyVersion().equals(offer.policy().get("version")))
+            throw new ServiceException("报名说明已更新，请重新核对",409);
         String no="M"+UUID.randomUUID().toString().replace("-","");
         db.update("""
             insert into trade_order(order_no,member_id,request_key,biz_type,course_id,product_id,item_name,
@@ -105,6 +108,7 @@ public class CheckoutService {
             offer.teachingMode(),offer.snapshot(),offer.version(),contact.name(),contact.phone(),req.profileVersion(),
             clean(req.buyerRemark(),300),offer.price(),offer.price(),course?"pending_schedule":"pending_delivery");
         long id=db.count("select id from trade_order where order_no=?",no);
+        if (course) CourseJourney.book(db,id,offer.policy(),req.preference());
         db.event("order",id,user.id(),"本人","提交订单",offer.name());
         db.event("order",id,user.id(),"系统","模拟支付成功","");
         return Map.of("orderNo",no);

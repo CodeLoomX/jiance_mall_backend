@@ -12,11 +12,17 @@ import jakarta.validation.constraints.Size;
  */
 public class ScheduleSaveDTO
 {
+    private java.util.List<com.jiance.business.course.domain.Lesson> lessons;
+    public java.util.List<com.jiance.business.course.domain.Lesson> getLessons() { return lessons; }
+    public void setLessons(java.util.List<com.jiance.business.course.domain.Lesson> lessons) { this.lessons = lessons; }
+
     /** 主键 ID（修改时必填） */
     private Long id;
 
-    /** 仅保留原班期和历史补录的所属课程。 */
     private Long courseId;
+    private boolean mixed;
+    public boolean isMixed() { return mixed; }
+    public void setMixed(boolean mixed) { this.mixed = mixed; }
 
     /** 班期名称 */
     @NotBlank(message = "班期名称不能为空")

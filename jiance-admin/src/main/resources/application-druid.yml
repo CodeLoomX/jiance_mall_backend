@@ -1,5 +1,7 @@
 # 数据源配置
 spring:
+    config:
+        import: "classpath:rehearsal.yml"
     datasource:
         type: com.alibaba.druid.pool.DruidDataSource
         driverClassName: com.mysql.cj.jdbc.Driver

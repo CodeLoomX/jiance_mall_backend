@@ -22,7 +22,7 @@ class CourseRulesTest
 {
     private final BizCourseScheduleMapper schedules = mock(BizCourseScheduleMapper.class);
     private final BizCourseMapper courses = mock(BizCourseMapper.class);
-    private final BizCourseScheduleServiceImpl service = new BizCourseScheduleServiceImpl(schedules, courses);
+    private final BizCourseScheduleServiceImpl service = new BizCourseScheduleServiceImpl(schedules, courses, mock(com.jiance.business.order.TradeData.class));
 
     private ScheduleSaveDTO plan(String status)
     {
@@ -44,14 +44,17 @@ class CourseRulesTest
     @Test
     void newClassUsesOnlyFutureTimeAndCapacity()
     {
-        var dto = plan("0");
-        assertThrows(ServiceException.class, () -> service.createSchedule(dto, "editor"));
+        var dto = plan("1");
+        service.createSchedule(dto, "editor");
+        verify(schedules).insertSchedule(argThat(s -> Long.valueOf(9L).equals(s.getCourseId())));
         dto.setCourseId(null);
+        assertThrows(ServiceException.class, () -> service.createSchedule(dto, "editor"));
+        dto.setMixed(true);
         dto.setDeadline(null);
         dto.setEnrollmentOpen(null);
         service.createSchedule(dto, "editor");
         verify(schedules).insertSchedule(argThat(s -> s.getCourseId() == null && s.getDeadline() == null && s.getEnrollmentOpen()));
-        verifyNoInteractions(courses);
+        verify(courses).lockCourse(9L);
         dto.setStartTime(null);
         assertThrows(ServiceException.class, () -> service.createSchedule(dto, "editor"));
         dto.setStartTime(LocalTime.NOON);

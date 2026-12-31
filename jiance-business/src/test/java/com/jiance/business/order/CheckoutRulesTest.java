@@ -22,8 +22,8 @@ class CheckoutRulesTest {
     private final BizCourseMapper courses = mock(BizCourseMapper.class);
     private final CheckoutService service = new CheckoutService(db, members, products, courses, mock(PaymentMode.class));
     private final Session user = new Session(1L, 0);
-    private final Checkout course = new Checkout("course", 5L, null, 1, null, 2, "王小明", "13800000001", "test-key", null);
-    private final Checkout product = new Checkout("product", 7L, null, 1, null, 2, "王小明", "13800000001", "test-key", null);
+    private final Checkout course = new Checkout("course", 5L, null, 1, null, 2, "王小明", "13800000001", "test-key", null,null,null);
+    private final Checkout product = new Checkout("product", 7L, null, 1, null, 2, "王小明", "13800000001", "test-key", null,null,null);
 
     @Test
     void requireContactAtCheckoutOnly() {
@@ -43,8 +43,8 @@ class CheckoutRulesTest {
             when(members.profile(user,true)).thenReturn(Map.of("profileVersion",2));
             assertEquals(422,assertThrows(ServiceException.class,() -> service.create(user,item)).getCode());
             when(members.profile(user,true)).thenReturn(Map.of("profileVersion",2,"realName",item.name(),"phone",item.phone()));
-            var missingName = new Checkout(item.type(),item.itemId(),null,1,null,2,"",item.phone(),"retry",null);
-            var missingPhone = new Checkout(item.type(),item.itemId(),null,1,null,2,item.name(),"","retry",null);
+            var missingName = new Checkout(item.type(),item.itemId(),null,1,null,2,"",item.phone(),"retry",null,null,null);
+            var missingPhone = new Checkout(item.type(),item.itemId(),null,1,null,2,item.name(),"","retry",null,null,null);
             assertEquals(422,assertThrows(ServiceException.class,() -> service.create(user,missingName)).getCode());
             assertEquals(422,assertThrows(ServiceException.class,() -> service.create(user,missingPhone)).getCode());
         }
@@ -96,7 +96,7 @@ class CheckoutRulesTest {
         item.setOnlinePayEnabled(true);
         when(courses.selectPublishedCourseById(5L, false)).thenReturn(item);
         assertEquals(10000, service.preview(course).price());
-        var oldCheckout = new Checkout("course", 5L, 6L, 1, 3, 2, course.name(), course.phone(), "test-key", null);
+        var oldCheckout = new Checkout("course", 5L, 6L, 1, 3, 2, course.name(), course.phone(), "test-key", null,null,null);
         assertEquals(409, assertThrows(ServiceException.class, () -> service.preview(oldCheckout)).getCode());
         item.setSaleVersion(2);
         assertEquals(409, assertThrows(ServiceException.class, () -> service.preview(course)).getCode());

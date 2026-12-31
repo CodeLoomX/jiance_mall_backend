@@ -8,6 +8,10 @@ import com.fasterxml.jackson.annotation.JsonFormat;
  */
 public class ScheduleStudentVO
 {
+    private String reply;
+    public String getReply() { return reply; }
+    public void setReply(String reply) { this.reply = reply; }
+
     private Long orderId;
     private Long memberId;
     public Long getOrderId() { return orderId; }

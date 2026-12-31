@@ -77,15 +77,23 @@ public class CourseScheduleController extends BaseController
     @PreAuthorize("@ss.hasPermi('business:course:schedule:students') and @ss.hasPermi('business:scope:course') and @ss.hasPermi('business:course:schedule:export')")
     @Log(title="导出学员名单",businessType=BusinessType.EXPORT,isSaveRequestData=false)
     @PostMapping("/{id}/students/export")
-    public void export(@PathVariable Long id,HttpServletResponse response) throws IOException {
+    public void export(@PathVariable Long id,@org.springframework.web.bind.annotation.RequestParam(defaultValue="") String reply,HttpServletResponse response) throws IOException {
         var roster = scheduleService.getRoster(id);
         var plan = roster.plan();
-        try (var sheet=new BusinessSheet("学员名单","课程","班期","开班时间","学员","联系电话","订单号","渠道","状态","备注","客户 ID","收款时间","支付状态")) {
+        try (var sheet=new BusinessSheet("学员名单","课程","班期","开班时间","学员","联系电话","订单号","渠道","状态","学员反馈","备注","客户 ID","收款时间","支付状态")) {
             for (var student:roster.students()) {
+                String feedback=student.getReply()==null?"none":student.getReply();
+                if (!reply.isBlank() && !reply.equals(feedback)) continue;
+                String label=switch(feedback) {
+                    case "waiting" -> "待确认";
+                    case "accepted" -> "已确认";
+                    case "change" -> "申请调班";
+                    default -> "无需确认";
+                };
                 sheet.append(student.getItemName(),plan.getScheduleName(),plan.getStartDate()+
                     (plan.getStartTime()==null ? "" : " "+plan.getStartTime()),student.getStudentName(),
                     student.getStudentPhone(),student.getOrderNo(),BusinessSheet.label(student.getPayMethod()),
-                    BusinessSheet.label(student.getOrderStatus()),student.getBuyerRemark(),
+                    BusinessSheet.label(student.getOrderStatus()),label,student.getBuyerRemark(),
                     Objects.toString(student.getMemberId(),"访客"),student.getPayTime(),BusinessSheet.label(student.getPayStatus()));
             }
             sheet.write(response);

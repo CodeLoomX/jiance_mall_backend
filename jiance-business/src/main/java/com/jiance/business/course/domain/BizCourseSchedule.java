@@ -9,6 +9,10 @@ import com.jiance.common.core.domain.BaseEntity;
  */
 public class BizCourseSchedule extends BaseEntity
 {
+    private java.util.List<com.jiance.business.course.domain.Lesson> lessons;
+    public java.util.List<com.jiance.business.course.domain.Lesson> getLessons() { return lessons; }
+    public void setLessons(java.util.List<com.jiance.business.course.domain.Lesson> lessons) { this.lessons = lessons; }
+
     private static final long serialVersionUID = 1L;
 
     /** 主键 ID */

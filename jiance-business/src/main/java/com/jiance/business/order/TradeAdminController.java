@@ -31,7 +31,7 @@ public class TradeAdminController {
     private final VisitService visits;
     private final ClassAssignmentService assignments;
 
-    private static final String CAN_ASSIGN = "@ss.hasPermi('business:order:handle') and @ss.hasPermi('business:order:list') and "
+    static final String CAN_ASSIGN = "@ss.hasPermi('business:order:handle') and @ss.hasPermi('business:order:list') and "
         + "@ss.hasPermi('business:scope:course') and @ss.hasPermi('business:course:schedule:list')";
 
     @PostMapping("/order/assign")
@@ -39,6 +39,14 @@ public class TradeAdminController {
     @Log(title="分配班级",businessType=BusinessType.UPDATE,isSaveRequestData=false)
     public AjaxResult assign(@RequestBody ClassAssignmentService.Assignment request) {
         assignments.change(request, false, SecurityUtils.getUsername());
+        return success();
+    }
+
+    @PostMapping("/order/transfer")
+    @PreAuthorize(CAN_ASSIGN)
+    @Log(title="学员调班",businessType=BusinessType.UPDATE,isSaveRequestData=false)
+    public AjaxResult transfer(@RequestBody ClassAssignmentService.Transfer request) {
+        assignments.transfer(request, SecurityUtils.getUsername());
         return success();
     }
 
@@ -164,6 +172,33 @@ public class TradeAdminController {
             """+TradeTasks.followJoin("order")+"where t.del_flag='0' and "+scope.orders("t.")+" and "+TradeTasks.ORDER_CONTACT));
     }
 
+    @GetMapping("/agenda")
+    @PreAuthorize("@ss.hasAnyPermi('business:order:list,business:course:schedule:list')")
+    public AjaxResult agenda(@RequestParam String month) {
+        java.time.YearMonth period;
+        try { period = java.time.YearMonth.parse(month); }
+        catch (java.time.DateTimeException e) { throw new ServiceException("请选择有效月份", 400); }
+        var start = period.atDay(1);
+        var end = start.plusMonths(1);
+        var events = new ArrayList<Map<String,Object>>();
+        if (SecurityUtils.hasPermi("business:course:schedule:list")) {
+            events.addAll(db.list("""
+                select 'class' kind,id,schedule_name title,start_date event_date,start_time event_time,location,
+                    capacity,enrolled_count+mock_count occupied
+                from biz_course_schedule where del_flag='0' and start_date>=? and start_date<?
+                """, start, end));
+        }
+        if (SecurityUtils.hasPermi("business:order:list") && SecurityUtils.hasPermi("business:scope:visit")) {
+            events.addAll(db.list("""
+                select 'visit' kind,id,name title,coalesce(date(reception_time),visit_date) event_date,
+                    time(reception_time) event_time,status
+                from trade_inquiry where kind='visit' and status in ('pending','confirmed','arrived')
+                    and coalesce(date(reception_time),visit_date)>=? and coalesce(date(reception_time),visit_date)<?
+                """, start, end));
+        }
+        return success(events);
+    }
+
     @GetMapping("/{kind:order|inquiry}/list")
     @PreAuthorize("@ss.hasPermi('business:order:list')")
     @SuppressWarnings("unchecked")
@@ -195,30 +230,38 @@ public class TradeAdminController {
         if (order) {
             f.where("t.del_flag='0'").equal("t.historical",q.get("historical")).equal("t.pay_method",q.get("method"));
             if ("1".equals(q.get("todo"))) f.where(TradeTasks.ORDER_TODO);
+            if ("change".equals(q.get("reply"))) f.where("j.reply='change' and t.pay_status='paid' and t.order_status='scheduled'");
+            if ("waiting".equals(q.get("reply")) || "accepted".equals(q.get("reply")))
+                f.where("t.order_status='scheduled' and t.pay_status='paid'").equal("j.reply",q.get("reply"));
+            if (!q.getOrDefault("preference","").isBlank()) f.equal("j.preference",CourseJourney.preference(q.get("preference")));
             if ("1".equals(q.get("contact"))) f.where(TradeTasks.ORDER_CONTACT);
-            if ("1".equals(q.get("unassigned")) || "pending_schedule".equals(q.get("status")))
-                f.where("t.biz_type='course' and t.pay_status in ('paid','unrecorded') and t.order_status='pending_schedule' and t.schedule_id is null");
+            if ("1".equals(q.get("unassigned")))
+                f.where(TradeTasks.UNASSIGNED);
+            if ("followed".equals(q.get("queue"))) f.where(TradeTasks.FOLLOWED);
+            if ("noPlan".equals(q.get("queue"))) f.where(TradeTasks.NO_PLAN);
             f.search(q.get("keyword"),"t.student_name","t.student_phone","t.order_no","t.item_name","t.schedule_name","p.schedule_name","t.member_id")
                 .equal("t.order_status",q.get("status")).equal("t.pay_status",q.get("pay"))
                 .equal("t.biz_type",q.get("type")).equal("t.schedule_id",q.get("scheduleId"));
         } else {
+            if ("1".equals(q.get("consult"))) f.where("t.kind in ('course','product')");
             if ("1".equals(q.get("todo"))) f.where(TradeTasks.INQUIRY_TODO);
             f.search(q.get("keyword"),"t.name","t.phone","t.item_name","t.member_id").equal("t.status",q.get("status"))
                 .equal("t.kind",q.get("type"));
         }
-        String date=order?"coalesce(t.pay_time,t.create_time)":"t.create_time";
+        boolean visits = !order && "visit".equals(q.get("type"));
+        String date=order?"coalesce(t.pay_time,t.create_time)": visits ? "coalesce(t.reception_time,t.visit_date)" : "t.create_time";
         if (!q.getOrDefault("from","").isBlank()) f.where(date+">=?",q.get("from"));
         if (!q.getOrDefault("to","").isBlank()) f.where(date+"<date_add(?,interval 1 day)",q.get("to"));
         if ("1".equals(q.get("due"))) f.where(order?TradeTasks.ORDER_DUE:TradeTasks.INQUIRY_DUE);
         String fields=order?"""
             t.order_no,t.biz_type,t.historical,t.student_name as name,t.student_phone as phone,t.amount_fen,t.paid_fen,t.expire_time,
-            t.buyer_remark,t.course_id,t.schedule_id,coalesce(p.schedule_name,t.schedule_name) schedule_name,
+            j.preference,j.reply,date_add(t.pay_time,interval j.contact_hours hour) contact_by,t.buyer_remark,t.course_id,t.schedule_id,coalesce(p.schedule_name,t.schedule_name) schedule_name,
             coalesce(p.start_date,t.start_date) start_date,t.pay_method,t.pay_status,t.order_status,t.pay_time,t.refund_time,t.close_time,
             """+"case when "+TradeTasks.FIRST_CONTACT+" then 'first_contact' when "+TradeTasks.ORDER_DUE+
             " then 'callback' end as contact_task,":"t.kind,t.name,t.phone,t.status,t.visit_date,t.reception_time,t.visit_version,";
         String from=table(kind)+TradeTasks.followJoin(kind);
-        if (order) from+=" left join biz_course_schedule p on p.id=t.schedule_id ";
-        return new Query(fields+"t.id,t.member_id,t.item_name,t.create_time,e.actor,e.next_time",from,f,date+" desc,t.id desc");
+        if (order) from+=" left join trade_course_journey j on j.order_id=t.id left join biz_course_schedule p on p.id=t.schedule_id and t.order_status<>'completed' ";
+        return new Query(fields+"t.id,t.member_id,t.item_name,t.create_time,e.actor,e.next_time",from,f,date+("1".equals(q.get("unassigned")) || visits ? " asc" : " desc")+",t.id desc");
     }
 
     @PostMapping("/{kind:order|inquiry}/export")
@@ -270,10 +313,11 @@ public class TradeAdminController {
                 row.get("memberId"))==0);
         }
         if ("order".equals(kind)) {
+            CourseJourney.details(db,row,id,true);
             row.put("name",row.remove("studentName"));
             row.put("phone",row.remove("studentPhone"));
             row.put("snapshot",JSON.parseObject((String)row.get("snapshot")));
-            if (row.get("scheduleId")!=null) row.put("current",db.one(
+            if (row.get("scheduleId")!=null && !"completed".equals(row.get("orderStatus"))) row.put("current",db.one(
                 "select start_date,start_time,location,schedule_name,version,timestamp(start_date,start_time)>timestampadd(hour,8,utc_timestamp()) as future from biz_course_schedule where id=?",row.get("scheduleId")));
         }
         if ("inquiry".equals(kind)) {
