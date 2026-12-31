@@ -5,6 +5,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.Objects;
 import java.util.List;
+import com.jiance.business.course.domain.Lesson;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -223,5 +224,39 @@ public class BizCourseScheduleServiceImpl implements BizCourseScheduleService
         if (date == null || location == null || location.isBlank())
             throw new ServiceException("请选择开班日期并填写地点", 400);
         return scheduleMapper.conflicts(id, date, location.trim());
+    }
+
+    /** 地点可能指整座校区，同地点冲突只提示，由教务确认教室。 */
+    @Override
+    public List<String> roomConflicts(Long id, String location, List<Lesson> lessons) {
+        if (lessons == null || lessons.isEmpty() || lessons.get(0) == null)
+            throw new ServiceException("请先安排上课时间", 400);
+        var first = lessons.get(0);
+        ClassTimetable.validate(lessons, first.date(), first.start(), 1);
+        var slots = lessons.stream().collect(java.util.stream.Collectors.groupingBy(Lesson::date));
+        var candidates = db.list("""
+            select s.schedule_name, coalesce(date(l.starts_at),s.start_date) day_key,
+                   time_format(l.starts_at,'%H:%i') begins,time_format(l.ends_at,'%H:%i') finishes
+              from biz_course_schedule s left join biz_schedule_lesson l on l.schedule_id=s.id
+             where s.del_flag='0' and s.id<>? and s.location=? and s.enroll_status<>'archived'
+               and coalesce(date(l.starts_at),s.start_date) between ? and ?
+             order by day_key,l.starts_at,s.id
+            """,id == null ? -1L : id,TradeData.required(location,150,"上课地点"),
+                first.date(), lessons.get(lessons.size()-1).date());
+        var result = new java.util.LinkedHashSet<String>();
+        for (var row : candidates) {
+            var day = LocalDate.parse(row.get("dayKey").toString());
+            if (!slots.containsKey(day)) continue;
+            var name = day + " " + row.get("scheduleName");
+            if (row.get("begins") == null) {
+                result.add(name + "（待补课表）");
+            } else {
+                var slot = new Lesson(day, java.time.LocalTime.parse(row.get("begins").toString()),
+                    java.time.LocalTime.parse(row.get("finishes").toString()));
+                if (slots.get(day).stream().anyMatch(slot::overlaps))
+                    result.add(name + " " + slot.start() + "–" + slot.end());
+            }
+        }
+        return List.copyOf(result);
     }
 }

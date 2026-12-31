@@ -183,10 +183,18 @@ public class TradeAdminController {
         var events = new ArrayList<Map<String,Object>>();
         if (SecurityUtils.hasPermi("business:course:schedule:list")) {
             events.addAll(db.list("""
-                select 'class' kind,id,schedule_name title,start_date event_date,start_time event_time,location,
-                    capacity,enrolled_count+mock_count occupied
-                from biz_course_schedule where del_flag='0' and start_date>=? and start_date<?
-                """, start, end));
+                select 'class' kind,s.id,s.schedule_name title,date(l.starts_at) event_date,time(l.starts_at) event_time,
+                       time(l.ends_at) event_end,s.location,s.capacity,s.enrolled_count+s.mock_count occupied,
+                       if(l.starts_at=timestamp(s.start_date,s.start_time),'first','lesson') phase
+                  from biz_schedule_lesson l join biz_course_schedule s on s.id=l.schedule_id
+                 where s.del_flag='0' and l.starts_at>=? and l.starts_at<?
+                union all
+                select 'class',s.id,s.schedule_name,s.start_date,s.start_time,null,s.location,
+                       s.capacity,s.enrolled_count+s.mock_count,if(s.enroll_status='archived','archived','unplanned')
+                  from biz_course_schedule s
+                 where s.del_flag='0' and s.start_date>=? and s.start_date<?
+                   and not exists (select 1 from biz_schedule_lesson l where l.schedule_id=s.id)
+                """, start, end, start, end));
         }
         if (SecurityUtils.hasPermi("business:order:list") && SecurityUtils.hasPermi("business:scope:visit")) {
             events.addAll(db.list("""

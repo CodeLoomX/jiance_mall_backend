@@ -1,6 +1,7 @@
 package com.jiance.business.course.service;
 
 import java.util.List;
+import com.jiance.business.course.domain.Lesson;
 import com.jiance.business.course.domain.BizCourseSchedule;
 import com.jiance.business.course.dto.ScheduleQueryDTO;
 import com.jiance.business.course.dto.ScheduleSaveDTO;
@@ -35,4 +36,5 @@ public interface BizCourseScheduleService
 
     List<String> conflicts(Long id, java.time.LocalDate date, String location);
 
+    List<String> roomConflicts(Long id, String location, List<Lesson> lessons);
 }

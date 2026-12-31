@@ -18,7 +18,9 @@ class AgendaTest {
             user.when(() -> SecurityUtils.hasPermi("business:order:list")).thenReturn(true);
             admin.agenda("2027-01");
         }
-        verify(db).list(contains("biz_course_schedule"),eq(java.time.LocalDate.of(2027,1,1)),eq(java.time.LocalDate.of(2027,2,1)));
+        var start = java.time.LocalDate.of(2027,1,1);
+        var end = start.plusMonths(1);
+        verify(db).list(contains("biz_schedule_lesson"),eq(start),eq(end),eq(start),eq(end));
         verifyNoMoreInteractions(db);
     }
 

@@ -1,6 +1,7 @@
 package com.jiance.business.course.controller.admin;
 
 import java.util.List;
+import com.jiance.business.course.domain.Lesson;
 import com.jiance.business.report.BusinessSheet;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -135,4 +136,11 @@ public class CourseScheduleController extends BaseController
         return success(scheduleService.conflicts(id, date, location));
     }
 
+    public record RoomCheck(Long id, String location, List<Lesson> lessons) {}
+
+    @PreAuthorize("@ss.hasAnyPermi('business:course:schedule:add,business:course:schedule:edit')")
+    @PostMapping("/conflicts")
+    public AjaxResult roomConflicts(@RequestBody RoomCheck request) {
+        return success(scheduleService.roomConflicts(request.id(), request.location(), request.lessons()));
+    }
 }
